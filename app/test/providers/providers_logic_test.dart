@@ -361,7 +361,7 @@ void main() {
       expect(vault.data, isEmpty);
     });
 
-    test('CodeBuddy refresh updates live metadata and preserves the old catalog on failure', () async {
+    test('CodeBuddy refresh updates the catalog while retaining saved model settings', () async {
       final profile = ProviderProfile.fromJson('custom-codebuddy', {
         'displayName': 'CodeBuddy CLI',
         'api': 'openai-completions',
@@ -369,6 +369,16 @@ void main() {
         'apiKeyEnv': 'CUSTOM_CODEBUDDY_API_KEY',
         'models': [
           {'id': 'old-model', 'contextWindow': 300000},
+          {
+            'id': 'fresh-model',
+            'name': 'My Flash',
+            'contextWindow': 300000,
+            'maxTokens': 16000,
+            'input': ['text'],
+            'creditMultiplier': 0.97,
+            'compat': {'supportsDeveloperRole': false},
+          },
+          {'id': 'no-rate', 'creditMultiplier': 0},
         ],
       });
       container = start(
@@ -377,24 +387,33 @@ void main() {
           discoverResult: [
             const DiscoveredModel(
               id: 'fresh-model',
+              name: 'Flash',
               creditMultiplier: 0.11,
               contextWindow: 1000000,
               maxTokens: 128000,
               inputModalities: ['text', 'image'],
               reasoningEfforts: {'low': 'low', 'max': 'max'},
             ),
+            const DiscoveredModel(id: 'no-rate', contextWindow: 960000),
+            const DiscoveredModel(id: 'new-model', contextWindow: 1000000),
           ],
         ),
       );
       var provider = (await container.read(customProvidersProvider.future))!.byId('custom-codebuddy')!;
-      expect(await container.read(providerActionsProvider).refreshCodeBuddy(provider), 1);
+      expect(await container.read(providerActionsProvider).refreshCodeBuddy(provider), 3);
       final written = backend.calls.firstWhere((call) => call.$1 == 'update').$2;
-      final model = (written['models'] as List).single as Map;
-      expect(model['id'], 'fresh-model');
+      final models = (written['models'] as List).cast<Map>();
+      expect(models.map((model) => model['id']), ['fresh-model', 'no-rate', 'new-model']);
+      final model = models.first;
+      expect(model['name'], 'My Flash');
+      expect(model['compat'], {'supportsDeveloperRole': false});
       expect(model['creditMultiplier'], 0.11);
       expect(model['reasoningEfforts'], {'low': 'low', 'max': 'max'});
       expect(model['contextWindow'], 1000000);
+      expect(model['maxTokens'], 128000);
       expect(model['input'], ['text', 'image']);
+      expect(models[1].containsKey('creditMultiplier'), isFalse);
+      expect(written['expectedRevision'], 3);
       provider = (await container.read(customProvidersProvider.future))!.byId('custom-codebuddy')!;
       final updates = backend.callNames.where((name) => name == 'update').length;
       backend.discoverError = const DshRemoteException('llm/model-discovery-rejected', 'refresh failed');
@@ -403,7 +422,7 @@ void main() {
         throwsA(isA<DshRemoteException>()),
       );
       expect(backend.callNames.where((name) => name == 'update').length, updates);
-      expect(backend.profiles.single.models.single.id, 'fresh-model');
+      expect(backend.profiles.single.models.map((model) => model.id), ['fresh-model', 'no-rate', 'new-model']);
       backend.discoverError = null;
       backend.discoverFor = (_) {
         container.read(readListCredentialEpochProvider.notifier).advance();
@@ -414,7 +433,7 @@ void main() {
         throwsA(isA<ProviderFailure>()),
       );
       expect(backend.callNames.where((name) => name == 'update').length, updates);
-      expect(backend.profiles.single.models.single.creditMultiplier, 0.11);
+      expect(backend.profiles.single.models.first.creditMultiplier, 0.11);
     });
 
     test('edit writes fields with the revision; an empty key keeps the stored one', () async {

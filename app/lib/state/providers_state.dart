@@ -720,9 +720,10 @@ class ProviderActions {
       throw ProviderFailure(appL10n.stateProviderOffline);
     }
     if (models.isEmpty) throw ProviderFailure(appL10n.engineProviderNoDiscoveredModels);
+    final saved = {for (final model in provider.models) model.id: model};
     await backend.update(
       provider.id,
-      models: [for (final model in models) model.toSpec()],
+      models: [for (final model in models) model.toSpec(existing: saved[model.id])],
       expectedRevision: snapshot.revision,
     );
     _ref

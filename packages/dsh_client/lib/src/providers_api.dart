@@ -141,6 +141,19 @@ class ProviderModelSpec {
     return value is num && value.isFinite && value >= 0 ? value.toDouble() : null;
   }
 
+  /// Keeps the model settings when the account's credit multiplier is unknown.
+  ProviderModelSpec withoutCreditMultiplier() {
+    if (!extra.containsKey('creditMultiplier')) return this;
+    return ProviderModelSpec(
+      id: id,
+      name: name,
+      contextWindow: contextWindow,
+      maxTokens: maxTokens,
+      input: input,
+      extra: {...extra}..remove('creditMultiplier'),
+    );
+  }
+
   /// `reasoningEfforts`: each thinking level the model offers, with the value
   /// sent for it (the level's own name unless configured otherwise; null only
   /// for `off`, which sends nothing). Null when the entry offers none, i.e.
@@ -462,15 +475,17 @@ class DiscoveredModel {
   final Object? reasoningEfforts;
   final double? creditMultiplier;
 
-  /// As a `models` entry (the official page's `adopt`). A name equal to the
-  /// id adds nothing and is dropped.
-  ProviderModelSpec toSpec() => ProviderModelSpec(
+  /// As a `models` entry. A refresh of the same id keeps the saved label
+  /// and settings outside the live catalog, such as protocol compatibility.
+  ProviderModelSpec toSpec({ProviderModelSpec? existing}) => ProviderModelSpec(
     id: id,
-    name: name == null || name == id ? null : name,
-    contextWindow: contextWindow,
-    maxTokens: maxTokens,
-    input: inputModalities,
+    name: existing?.name ?? (name == id ? null : name),
+    contextWindow: contextWindow ?? existing?.contextWindow,
+    maxTokens: maxTokens ?? existing?.maxTokens,
+    input: inputModalities ?? existing?.input,
     extra: {
+      for (final entry in (existing?.extra ?? const <String, Object?>{}).entries)
+        if (entry.key != 'creditMultiplier' && entry.key != 'reasoningEfforts') entry.key: entry.value,
       if (reasoningEfforts != null) 'reasoningEfforts': ProviderModelSpec._knownReasoningEfforts(reasoningEfforts),
       'creditMultiplier': ?creditMultiplier,
     },

@@ -67,6 +67,8 @@ class ProviderFormPage extends ConsumerStatefulWidget {
 /// The fields that can carry an error, in page order.
 enum _F { baseUrl, key, headers, models }
 
+typedef _PricingConnection = ({ProviderApi api, String baseUrl, String key});
+
 class _HeaderDraft {
   _HeaderDraft(this.name, this.value, {this.locked = false});
 
@@ -82,6 +84,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
   final _key = TextEditingController();
   late ProviderApi _api = widget.existing?.api ?? ProviderApi.openaiCompletions;
   late List<ProviderModelSpec> _models = [...?widget.existing?.models];
+  late _PricingConnection _pricingSource;
   late final _headers = [
     for (final entry in (widget.existing?.headers ?? const <String, String>{}).entries)
       _HeaderDraft(entry.key, entry.value, locked: isReservedProviderHeader(entry.key)),
@@ -110,6 +113,12 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
   final _fieldKeys = {for (final f in _F.values) f: GlobalKey()};
 
   bool get _isEdit => _editing != null;
+
+  _PricingConnection get _connection =>
+      (api: _api, baseUrl: _baseUrl.text.trim(), key: normalizeProviderKey(_key.text));
+
+  List<ProviderModelSpec> get _modelsForConnection =>
+      _pricingSource == _connection ? _models : [for (final model in _models) model.withoutCreditMultiplier()];
 
   /// A stored base is authoritative until its address or protocol is edited.
   String _baseUrlForRequest(String raw, ProviderApi api) {
@@ -168,6 +177,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
   @override
   void initState() {
     super.initState();
+    _pricingSource = _connection;
     _clean = _signature();
   }
 
@@ -288,13 +298,20 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
         return;
       }
       if (result.baseUrl == codeBuddyBaseUrl) {
-        final refreshed = {for (final model in result.models) model.id: model.toSpec()};
-        setState(() => _models = [for (final model in _models) refreshed[model.id] ?? model]);
+        final refreshed = {for (final model in result.models) model.id: model};
+        setState(() {
+          _models = [
+            for (final model in _models)
+              refreshed[model.id]?.toSpec(existing: model) ?? model.withoutCreditMultiplier(),
+          ];
+          _pricingSource = _connection;
+        });
       }
       final picked = await showModelPicker(context, candidates: result.models, added: {for (final m in _models) m.id});
       if (picked == null || picked.isEmpty || !isCurrent()) return;
       setState(() {
-        _models = [..._models, for (final m in picked) _withModelDefaults(m.toSpec())];
+        _models = [..._modelsForConnection, for (final m in picked) _withModelDefaults(m.toSpec())];
+        _pricingSource = _connection;
         _errors = {..._errors}..remove(_F.models);
       });
     } catch (error) {
@@ -347,7 +364,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
       api: _api,
       baseUrl: _baseUrlForRequest(_baseUrl.text, _api),
       apiKey: key,
-      models: _models,
+      models: _modelsForConnection,
       headers: _headersForRequest(),
     );
     setState(() => _saving = true);
@@ -578,15 +595,19 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
             Padding(
               key: _fieldKeys[_F.models],
               padding: kSettingsGroupMargin,
-              child: _ModelsCard(
-                models: _models,
-                defaults: _editing?.defaults ?? const ModelDefaults(),
-                discovering: _discovering,
-                onDiscover: backend == null || busy ? null : _discover,
-                onAdd: busy ? null : _addByHand,
-                onOpen: busy ? null : _editModel,
-                onRemove: busy ? null : _remove,
-                message: modelsMessage,
+              child: ListenableBuilder(
+                listenable: _edits,
+                builder: (context, _) => _ModelsCard(
+                  models: _models,
+                  showPricing: _pricingSource == _connection,
+                  defaults: _editing?.defaults ?? const ModelDefaults(),
+                  discovering: _discovering,
+                  onDiscover: backend == null || busy ? null : _discover,
+                  onAdd: busy ? null : _addByHand,
+                  onOpen: busy ? null : _editModel,
+                  onRemove: busy ? null : _remove,
+                  message: modelsMessage,
+                ),
               ),
             ),
             SmoothSize(
@@ -646,6 +667,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
 class _ModelsCard extends StatelessWidget {
   const _ModelsCard({
     required this.models,
+    required this.showPricing,
     required this.defaults,
     required this.discovering,
     required this.onDiscover,
@@ -656,6 +678,7 @@ class _ModelsCard extends StatelessWidget {
   });
 
   final List<ProviderModelSpec> models;
+  final bool showPricing;
   final ModelDefaults defaults;
   final bool discovering;
   final VoidCallback? onDiscover;
@@ -693,7 +716,7 @@ class _ModelsCard extends StatelessWidget {
         ),
         for (final model in models)
           _ModelRow(
-            model: model,
+            model: showPricing ? model : model.withoutCreditMultiplier(),
             defaults: defaults,
             onTap: onOpen == null ? null : () => onOpen!(model),
             onRemove: onRemove == null ? null : () => onRemove!(model),
@@ -957,15 +980,17 @@ class _CandidateRow extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = DshColors.of(context);
+    final multiplier = model.creditMultiplier;
+    final credits = multiplier == null ? null : creditMultiplierLabel(context, multiplier);
     final subtitle = [
-      if (model.creditMultiplier case final multiplier?) creditMultiplierLabel(context, multiplier),
+      ?credits,
       if (model.name != null && model.name != model.id) model.name!,
       if (model.contextWindow case final c?) l10n.engineProviderContext(formatTokens(c)),
     ].join(' · ');
     return Semantics(
       checked: checked,
       enabled: onTap != null,
-      label: model.id,
+      label: credits == null ? model.id : l10n.viewDescribedValue(model.id, credits),
       excludeSemantics: true,
       onTap: onTap,
       child: InkWell(

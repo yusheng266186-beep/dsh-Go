@@ -120,6 +120,24 @@ const _headerProfile = ProviderProfile(
   headers: {'x-opencode-session': 'session-1'},
 );
 
+const _codeBuddyProfile = ProviderProfile(
+  route: 'custom-codebuddy',
+  displayName: 'CodeBuddy',
+  api: 'openai-completions',
+  baseUrl: codeBuddyBaseUrl,
+  apiKeyEnv: 'CUSTOM_CODEBUDDY_API_KEY',
+  models: [
+    ProviderModelSpec(
+      id: 'flash',
+      name: 'My Flash',
+      extra: {
+        'creditMultiplier': 0,
+        'compat': {'supportsDeveloperRole': false},
+      },
+    ),
+  ],
+);
+
 Finder _headerField(String field, [int index = 0]) => find.byKey(ValueKey('provider-header-$field-$index'));
 
 Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
@@ -176,6 +194,49 @@ void main() {
     expect(model['input'], ['text', 'image']);
     expect(model['reasoningEfforts'], {'low': 'low', 'max': 'max'});
   });
+
+  testWidgets('CodeBuddy discovery refreshes a configured model with its saved name and compatibility', (tester) async {
+    final backend = FakeProviderBackend(
+      profiles: [_codeBuddyProfile],
+      discoverResult: [
+        const DiscoveredModel(id: 'flash', name: 'Flash', contextWindow: 1000000, creditMultiplier: 0.11),
+      ],
+    );
+    await _open(tester, backend, existing: CustomProvider.fromProfile(_codeBuddyProfile));
+    await _type(tester, 'API Key', 'synthetic-new-key');
+    await _tapVisible(tester, find.text('获取模型'));
+    expect(find.bySemanticsLabel(RegExp('flash.*积分 ×0\\.11')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await _tapVisible(tester, find.text('保存'));
+    final model = backend.profiles.single.models.single;
+    expect(model.name, 'My Flash');
+    expect(model.extra['compat'], {'supportsDeveloperRole': false});
+    expect(model.creditMultiplier, 0.11);
+    expect(model.contextWindow, 1000000);
+  });
+
+  for (final (field, value, original) in [
+    ('API Key', 'synthetic-new-key', ''),
+    ('Base URL', 'https://gateway.example/v1', codeBuddyBaseUrl),
+  ]) {
+    testWidgets('changing $field hides the previous account rate until discovery', (tester) async {
+      final backend = FakeProviderBackend(profiles: [_codeBuddyProfile]);
+      await _open(tester, backend, existing: CustomProvider.fromProfile(_codeBuddyProfile));
+      final free = find.textContaining('限时免费');
+      expect(free, findsOneWidget);
+      await _type(tester, field, value);
+      expect(free, findsNothing);
+      await _type(tester, field, original);
+      expect(free, findsOneWidget);
+      await _type(tester, field, value);
+      await _tapVisible(tester, find.text('保存'));
+      final model = backend.profiles.single.models.single;
+      expect(model.extra.containsKey('creditMultiplier'), isFalse);
+      expect(model.extra['compat'], {'supportsDeveloperRole': false});
+    });
+  }
+
   testWidgets('late discovery preserves an endpoint edited while loading', (tester) async {
     final backend = _DelayedDiscovery();
     await _open(tester, backend);
