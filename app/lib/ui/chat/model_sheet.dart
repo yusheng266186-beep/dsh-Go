@@ -912,7 +912,7 @@ class _ModelCard extends ConsumerWidget {
       enabled: onTap != null,
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      label: [name, if (credits != null) credits, if (description != null && description.isNotEmpty) description].join(' · '),
+      label: [name, ?credits, if (description != null && description.isNotEmpty) description].join(' · '),
       onTap: onTap,
       excludeSemantics: true,
       child: Pressable(
