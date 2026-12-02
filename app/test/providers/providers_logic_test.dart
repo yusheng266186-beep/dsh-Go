@@ -7,6 +7,7 @@ import 'dart:math';
 
 import 'package:dsh_app/state/provider_keys.dart';
 import 'package:dsh_app/state/providers_state.dart';
+import 'package:dsh_app/state/read_list_epoch.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -403,6 +404,17 @@ void main() {
       );
       expect(backend.callNames.where((name) => name == 'update').length, updates);
       expect(backend.profiles.single.models.single.id, 'fresh-model');
+      backend.discoverError = null;
+      backend.discoverFor = (_) {
+        container.read(readListCredentialEpochProvider.notifier).advance();
+        return const [DiscoveredModel(id: 'previous-account', creditMultiplier: 0)];
+      };
+      await expectLater(
+        container.read(providerActionsProvider).refreshCodeBuddy(provider),
+        throwsA(isA<ProviderFailure>()),
+      );
+      expect(backend.callNames.where((name) => name == 'update').length, updates);
+      expect(backend.profiles.single.models.single.creditMultiplier, 0.11);
     });
 
     test('edit writes fields with the revision; an empty key keeps the stored one', () async {

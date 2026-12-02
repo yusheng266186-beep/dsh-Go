@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import test from 'node:test';
-import { runtimeSourceHash } from './fixtures/runtime-source-pins.mjs';
+import { runtimeSourceHash, runtimeErrorGlobals } from './fixtures/runtime-source-pins.mjs';
 
 const root = process.env.COMPANION_TASK_SOURCE_ROOT
   ?? (process.env.DSH_PREFIX && join(process.env.DSH_PREFIX, 'node_modules/@deepseek-ai'));
@@ -40,6 +40,7 @@ function region(source, name) {
 const schema = new Proxy(() => schema, { get: () => schema });
 class Service { static init = Symbol('service-init'); constructor(ctx) { this.ctx = ctx; } }
 const globals = {
+  ...await runtimeErrorGlobals(),
   Service, z: schema, z$1: schema, randomUUID, MAX_TIMER_DELAY_MS: 2147483647,
   RemoteError: Error, scopeTarget: agent => agent,
   dshGoRecall: { guardSession() {} }, errorChain: e => String(e.message ?? e),
@@ -96,6 +97,7 @@ function fixture({ policy = 'ask', flush = async () => true } = {}) {
   const inbox = { hasPending: false, clear() { this.hasPending = false; }, recover() {} };
   const driver = Object.assign(Object.create(api.ReactLoopAgent.prototype), {
     id: session.id, session, loopCtx: ctx, phase: { kind: 'idle', lastTurn: 7 },
+    lifetimeSignal: new AbortController().signal,
     activityDone: Promise.resolve(), inbox,
     dispatch: { emit: (name, data) => status.push({ name, ...data }) },
   });

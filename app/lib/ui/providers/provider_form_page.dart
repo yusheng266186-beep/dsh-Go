@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/providers_state.dart';
+import '../../state/read_list_epoch.dart';
 import '../common/app_dialog.dart';
 import '../common/app_sheet.dart';
 import '../common/discard_guard.dart';
@@ -250,6 +251,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
     _showErrors(errors);
     if (errors.isNotEmpty) return;
     final backend = ref.read(providerBackendProvider);
+    final credentialEpoch = ref.read(readListCredentialEpochProvider);
     final api = _api;
     final expectedHeaders = _headersSignature();
     final headers = _headersForRequest();
@@ -258,6 +260,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
     bool isCurrent() =>
         mounted &&
         identical(ref.read(providerBackendProvider), backend) &&
+        ref.read(readListCredentialEpochProvider) == credentialEpoch &&
         _api == api &&
         _baseUrl.text == expectedUrl &&
         normalizeProviderKey(_key.text) == key &&

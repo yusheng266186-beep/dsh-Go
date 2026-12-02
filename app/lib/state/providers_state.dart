@@ -706,6 +706,7 @@ class ProviderActions {
   Future<int> refreshCodeBuddy(CustomProvider provider) async {
     final backend = _backend;
     final snapshot = _snapshot;
+    final credentialEpoch = _ref.read(readListCredentialEpochProvider);
     if (!backend.isLocal ||
         provider.baseUrl != codeBuddyBaseUrl ||
         snapshot == null ||
@@ -714,7 +715,8 @@ class ProviderActions {
       throw ProviderFailure(appL10n.stateProviderOffline);
     }
     final models = await backend.discover(provider: provider.id, baseUrl: provider.baseUrl, api: provider.api);
-    if (!identical(_ref.read(providerBackendProvider), backend)) {
+    if (!identical(_ref.read(providerBackendProvider), backend) ||
+        _ref.read(readListCredentialEpochProvider) != credentialEpoch) {
       throw ProviderFailure(appL10n.stateProviderOffline);
     }
     if (models.isEmpty) throw ProviderFailure(appL10n.engineProviderNoDiscoveredModels);

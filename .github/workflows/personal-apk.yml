@@ -67,7 +67,7 @@ jobs:
           echo "COMPANION_TASK_HARNESS=$harness" >> "$GITHUB_ENV"
       - name: Runtime regressions and actual SDK transport
         run: |
-          node --test --test-concurrency=4 runtime/tests/*.test.mjs app/tool/engine_auth/*.test.mjs
+          node --test --test-concurrency=4 --test-reporter=tap --test-timeout=120000 runtime/tests/*.test.mjs app/tool/engine_auth/*.test.mjs
           python3 -I runtime/tests/test_patch_dsh.py
           node runtime/tests/codebuddy-roundtrip.mjs "$DSH_PREFIX"
 
@@ -245,7 +245,9 @@ jobs:
         run: |
           (cd packages/dsh_client && dart pub get && dart analyze && dart test)
           (cd app && flutter pub get --enforce-lockfile && flutter analyze --no-pub && flutter test --no-pub test/providers/provider_form_test.dart test/providers/providers_logic_test.dart test/chat/model_sheet_test.dart)
-          (cd app/android && ./gradlew :app:testArm64DebugUnitTest --console=plain --tests '*EngineUpgradeTest' --tests '*RuntimeInstallerRecoveryTest' --tests '*RuntimeUpgradeIntegrationTest')
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > app/android/local.properties
+          unzip -q "$RUNNER_TEMP/gradle-9.3.1-all.zip" -d "$RUNNER_TEMP/gradle-unit"
+          (cd app/android && "$RUNNER_TEMP/gradle-unit/gradle-9.3.1/bin/gradle" :app:testArm64DebugUnitTest -x :app:compileFlutterBuildArm64Debug --console=plain --tests '*EngineUpgradeTest' --tests '*RuntimeInstallerRecoveryTest' --tests '*RuntimeUpgradeIntegrationTest')
           tooling/build-apk.sh --build-name "$PERSONAL_APK_VERSION" --no-companion -- --no-pub
       - name: Verify ABI and bundled assets
         run: |

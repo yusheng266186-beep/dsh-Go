@@ -1,8 +1,10 @@
 // Resolve reviewed source identities using the selected engine version and
 // target's actual patch order, including the rc.1 OHOS patch variants.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const patches = JSON.parse(readFileSync(new URL('../../patches/pins.json', import.meta.url)));
 const bindings = JSON.parse(readFileSync(new URL('./companion-task-source-pins.json', import.meta.url)));
@@ -11,8 +13,9 @@ const order = readFileSync(new URL('../../patches/series', import.meta.url), 'ut
 
 export function runtimeSourceHash(file, { through, target = process.env.COMPANION_TASK_TARGET ?? 'android', fallback } = {}) {
   const prefix = process.env.DSH_TEST_PREFIX ?? process.env.DSH_PREFIX;
-  assert(prefix, 'prepared runtime is required to select its source version');
-  const { version } = JSON.parse(readFileSync(resolve(prefix, 'node_modules/@deepseek-ai/dsh/package.json')));
+  const version = prefix
+    ? JSON.parse(readFileSync(resolve(prefix, 'node_modules/@deepseek-ai/dsh/package.json'))).version
+    : bindings.baseVersion;
   const binding = version === bindings.baseVersion ? bindings : bindings.versions[version];
   assert(binding, 'reviewed source version: ' + version);
   const active = new Set(patches.targetSets[target]);
@@ -29,4 +32,17 @@ export function runtimeSourceHash(file, { through, target = process.env.COMPANIO
   }
   assert(expected, 'pinned runtime file: ' + file);
   return expected;
+}
+
+export async function runtimeErrorGlobals() {
+  const prefix = process.env.DSH_TEST_PREFIX ?? process.env.DSH_PREFIX;
+  if (!prefix) return {}; // Existing standalone rc.1 slices contain their error base.
+  const modules = resolve(prefix, 'node_modules');
+  const { version } = JSON.parse(readFileSync(resolve(modules, '@deepseek-ai/dsh/package.json')));
+  if (version === bindings.baseVersion) return {};
+  const file = 'node_modules/@deepseek-ai/dsh-error/lib/index.js';
+  const entry = resolve(prefix, file);
+  assert.equal(createHash('sha256').update(readFileSync(entry)).digest('hex'), runtimeSourceHash(file));
+  const { HarnessError } = await import(pathToFileURL(entry).href);
+  return { HarnessError, HarnessError$1: HarnessError };
 }

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { runtimeSourceHash } from './runtime-source-pins.mjs';
+import { runtimeSourceHash, runtimeErrorGlobals } from './runtime-source-pins.mjs';
 
 function between(source, start, end) {
   const from = source.indexOf(start); assert(from >= 0, start);
@@ -30,7 +30,7 @@ export async function loadAuxiliarySource(root, fetch) {
     assert.equal(createHash('sha256').update(value).digest('hex'),
       runtimeSourceHash(`node_modules/@deepseek-ai/${name}/lib/index.js`, {through: name === 'dsh-llm' ? 'companion-screen-piai-image.diff' : 'companion-screen-image.diff'}));
   }
-  const globals = { ...values, ...timeouts, ...sse, fetch, createHash,
+  const globals = { ...await runtimeErrorGlobals(), ...values, ...timeouts, ...sse, fetch, createHash,
     createRequire: () => createRequire(pathToFileURL(join(root, 'dsh-llm/lib/index.js'))),
     TypertRemoteService: class { constructor(ctx) { this.ctx = ctx; } },
     Remote() {}, __esDecorate() {}, __runInitializers() {},

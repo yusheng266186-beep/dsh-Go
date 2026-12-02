@@ -3,7 +3,7 @@
 // Cordis installation and a non-automatic recall marker filesystem boundary
 // are explicit seams. This is not a complete AgentLoop/Session engine boot.
 import assert from 'node:assert/strict';
-import { runtimeSourceHash } from './runtime-source-pins.mjs';
+import { runtimeSourceHash, runtimeErrorGlobals } from './runtime-source-pins.mjs';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -43,7 +43,7 @@ export async function loadChatSource(root, fetch, lookupWindow = false) {
   }
   // The original lock package provenance is recorded in A03-upstream-provenance.
   assert.equal(createHash('sha256').update(agent).digest('hex'), runtimeSourceHash('node_modules/@deepseek-ai/dsh-agent/lib/index.js'));
-  const globals = { ...values, ...timeouts, ...sse, fetch, randomUUID, AsyncLocalStorage, isPromise,
+  const globals = { ...await runtimeErrorGlobals(), ...values, ...timeouts, ...sse, fetch, randomUUID, AsyncLocalStorage, isPromise,
     recallHash: createHash, recallJoin: join, recallResolve: resolve, recallHomedir: () => '/synthetic-unused-home',
     recallLstat() { throw Object.assign(new Error('Synthetic session has no automatic recall marker'), { code: 'ENOENT' }); },
     createRequire: () => createRequire(pathToFileURL(join(root, 'dsh-llm/lib/index.js'))),

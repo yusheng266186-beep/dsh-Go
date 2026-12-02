@@ -86,6 +86,7 @@ async function fixture(t,{full=false,approvalPolicy='ask',receipts=false,pause=f
   const original=persisted.get(id);if(resume)assert.ok(original);
   const current=session(id,original?.events??[]);
   const driver=Object.assign(Object.create(ReactLoopAgent.prototype),{id,session:current,loopCtx:ctx,ctx,
+   lifetimeSignal:new AbortController().signal,
    phase:{kind:'idle',lastTurn:0},activityDone:Promise.resolve(),inbox:{hasPending:false,clear(){},recover(){}},dispatch:{emit(){}}});
   const setup=await options.setup(ctx,driver);setup?.commit();live.set(id,driver);
   (resume?resumes:creates).push({id,meta:options.meta,agentOptions:options.agentOptions});

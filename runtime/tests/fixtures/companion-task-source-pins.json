@@ -120,7 +120,8 @@
           "@deepseek-ai/dsh-sandbox-policy/lib/index.js": "ec21854319cc1407a141bf5365436224b2847ecf0e7fb15aef65875fe721411b",
           "@deepseek-ai/dsh-sandbox/lib/index.js": "e9b1410a2f610e185f6e3c1843e9a35b95cb37cf54c8fa5ef57c66e4dbb90d42",
           "@deepseek-ai/dsh-typert-protocol/lib/index.js": "8d48ddbb4bbc62585ce5a4d3a7f53b39f55581b5320c1cae681766edd15ff8af",
-          "@deepseek-ai/dsh-api-remotes/lib/index.js": "44315170905d12db840659d5e31586d0749d62bff0d5258c6c8a6590bad46816"
+          "@deepseek-ai/dsh-api-remotes/lib/index.js": "44315170905d12db840659d5e31586d0749d62bff0d5258c6c8a6590bad46816",
+          "@deepseek-ai/dsh-error/lib/index.js": "89d44f80c41d7e4da586ab76b0faa9747270f3947963d17a534df8404ab9d631"
         }
       },
       "dependencies": {

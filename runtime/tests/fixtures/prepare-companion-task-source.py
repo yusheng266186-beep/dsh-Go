@@ -78,6 +78,10 @@ def main():
         (directory / 'index.js').write_text(code)
 
     source = sources['dsh-storage']
+    error_prelude = ''
+    if 'dsh-error' in sources:
+        package('dsh-error', sources['dsh-error'])
+        error_prelude = 'import {HarnessError, HarnessError as HarnessError$1} from "@deepseek-ai/dsh-error";\n'
     package('dsh-storage', source[source.index('//#region lib/types/error.js'):
         source.index('var Storage = class')] +
         '\nexport {StorageError,BackendRegistry,UNIT_NAME_RE,storageBackendServiceKey};\n')
@@ -90,7 +94,7 @@ def main():
         package(name, code)
     package('dsh-atomic-write', sources['dsh-atomic-write'])
     sandbox = sources['dsh-sandbox']
-    package('dsh-sandbox', 'const assertNever=value=>{throw new Error(String(value));};\n' +
+    package('dsh-sandbox', error_prelude + 'const assertNever=value=>{throw new Error(String(value));};\n' +
         region(sandbox, 'locales') + '\n' + region(sandbox, 'escalation') +
         '\nexport {approveEscalation};\n')
     policy = sources['dsh-sandbox-policy']
@@ -98,14 +102,14 @@ def main():
     package('dsh-sandbox-policy', policy[start:policy.index('//#endregion', start)] +
         '\nexport {setSandboxMode};\n')
     approval = sources['dsh-user-approval']
-    package('dsh-user-approval', """import {randomUUID} from 'node:crypto';
+    package('dsh-user-approval', error_prelude + """import {randomUUID} from 'node:crypto';
 import {z as z$1} from 'zod';
 const schema=new Proxy(()=>schema,{get:()=>schema}); const z=schema;
 class Service {static init=Symbol('init');constructor(ctx){this.ctx=ctx;}}
 const scopeTarget=agent=>agent;
 """ + region(approval, 'types') + '\n' + region(approval, 'index') +
         '\nexport {ApprovalService,setApprovalPolicy,approvalStateDefinition};\n')
-    (out / 'task-runtime.mjs').write_text("""const dshGoRecall={guardSession(){}};
+    (out / 'task-runtime.mjs').write_text(error_prelude + """const dshGoRecall={guardSession(){}};
 const errorChain=error=>String(error.message??error);
 const SessionSeq=value=>value;
 const assertNever=value=>{throw new Error(String(value));};
