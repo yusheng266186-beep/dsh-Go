@@ -558,8 +558,8 @@ void main() {
 
     test('thinking levels are the adapter\'s, in its order', () {
       expect(piAiThinkingLevels, ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
-      expect(piAiDefaultContextWindow, 262144);
-      expect(piAiDefaultMaxTokens, 32768);
+      expect(piAiDefaultContextWindow, 1000000);
+      expect(piAiDefaultMaxTokens, 128000);
     });
   });
 
@@ -567,12 +567,15 @@ void main() {
     test('live reasoning, vision and token budgets survive adoption and JSON persistence', () {
       final model = DiscoveredModel.fromJson({
         'id': 'fresh-model',
+        'creditMultiplier': 0.97,
         'contextWindow': 1000000,
         'maxTokens': 128000,
         'inputModalities': ['text', 'image'],
         'reasoningEfforts': {'off': null, 'low': 'low', 'high': 'high', 'max': 'max'},
       })!;
       final saved = jsonRoundTrip(model.toSpec());
+      expect(saved.creditMultiplier, 0.97);
+      expect(jsonRoundTrip(DiscoveredModel.fromJson({'id': 'free', 'creditMultiplier': 0})!.toSpec()).creditMultiplier, 0);
       expect(saved.contextWindow, 1000000);
       expect(saved.maxTokens, 128000);
       expect(saved.input, ['text', 'image']);

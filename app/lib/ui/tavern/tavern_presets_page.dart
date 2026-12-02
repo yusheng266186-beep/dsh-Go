@@ -1,7 +1,6 @@
 // 资源库 › 预设 (docs/design/roleplay-roadmap.md P0, engine T20): presets
 // exported from SillyTavern, and dsh-preset-enhance share packages, imported
-// as they are; which one chats use by default; export and delete. Editing a
-// preset's prompts and numbers, and a chat choosing its own, come next.
+// as they are; which one chats use by default; export and delete.
 
 import 'dart:async';
 import 'dart:convert';
@@ -11,6 +10,7 @@ import 'package:dsh_tavern/dsh_tavern.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../tavern/tavern_provider.dart';
 import '../bots/bot_format.dart' show shortTime;
@@ -242,6 +242,7 @@ class TavernPresetsPage extends ConsumerWidget {
       message: l10n.tavernPresetDeleteMessage,
     );
     if (!ok) return;
+    Feel.thud();
     await ref.read(tavernProvider).deletePreset(preset.id);
     ref.invalidate(tavernPresetSelectionProvider);
   }

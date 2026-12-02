@@ -56,11 +56,11 @@ String deriveProviderKeyRef(String route) => '${route.toUpperCase().replaceAll(R
 
 /// Context window the adapter assumes for a model nothing sizes
 /// (`DEFAULT_CONTEXT_WINDOW`); a route may change it (`defaultContextWindow`).
-const int piAiDefaultContextWindow = 262144;
+const int piAiDefaultContextWindow = 1000000;
 
 /// Output capability the adapter assumes for a model nothing sizes
 /// (`DEFAULT_MAX_TOKENS`); a route may change it (`defaultMaxTokens`).
-const int piAiDefaultMaxTokens = 32768;
+const int piAiDefaultMaxTokens = 128000;
 
 /// Every thinking level a model entry may offer, in escalation order
 /// (`THINKING_LEVELS` of `dsh-llm-pi-ai`). They are also the effort ids the
@@ -134,6 +134,12 @@ class ProviderModelSpec {
   final Map<String, Object?> extra;
 
   String get label => (name == null || name!.trim().isEmpty) ? id : name!;
+
+  /// Account-specific credits multiplier, separate from token prices in currency.
+  double? get creditMultiplier {
+    final value = extra['creditMultiplier'];
+    return value is num && value.isFinite && value >= 0 ? value.toDouble() : null;
+  }
 
   /// `reasoningEfforts`: each thinking level the model offers, with the value
   /// sent for it (the level's own name unless configured otherwise; null only
@@ -426,6 +432,7 @@ class DiscoveredModel {
     this.maxTokens,
     this.inputModalities,
     this.reasoningEfforts,
+    this.creditMultiplier,
   });
 
   static DiscoveredModel? fromJson(Object? json) {
@@ -440,6 +447,10 @@ class DiscoveredModel {
       maxTokens: asInt(map['maxTokens']),
       inputModalities: input?.whereType<String>().toList(growable: false),
       reasoningEfforts: map['reasoningEfforts'],
+      creditMultiplier: switch (map['creditMultiplier']) {
+        final num value when value.isFinite && value >= 0 => value.toDouble(),
+        _ => null,
+      },
     );
   }
 
@@ -449,6 +460,7 @@ class DiscoveredModel {
   final int? maxTokens;
   final List<String>? inputModalities;
   final Object? reasoningEfforts;
+  final double? creditMultiplier;
 
   /// As a `models` entry (the official page's `adopt`). A name equal to the
   /// id adds nothing and is dropped.
@@ -458,9 +470,10 @@ class DiscoveredModel {
     contextWindow: contextWindow,
     maxTokens: maxTokens,
     input: inputModalities,
-    extra: reasoningEfforts == null
-        ? const {}
-        : {'reasoningEfforts': ProviderModelSpec._knownReasoningEfforts(reasoningEfforts)},
+    extra: {
+      if (reasoningEfforts != null) 'reasoningEfforts': ProviderModelSpec._knownReasoningEfforts(reasoningEfforts),
+      'creditMultiplier': ?creditMultiplier,
+    },
   );
 }
 

@@ -3,7 +3,7 @@
   "private": true,
   "dependencies": {
     "@deepseek-ai/dsh": "0.2.2-rc.5",
-    "@tencent-ai/agent-sdk": "0.3.305",
+    "@tencent-ai/agent-sdk": "0.3.309",
     "debug": "4.4.3",
     "dsh-purge-community": "https://github.com/kingcharleslzy-ai/dsh-purge/releases/download/v1.7.20/dsh-purge-community-1.7.20.tgz",
     "ms": "2.1.3",

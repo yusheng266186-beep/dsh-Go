@@ -7,7 +7,7 @@ It is not an upstream release. Existing source, attribution and artwork terms ap
 
 ## Purge Community
 
-The runtime bundles MIT-licensed dsh-purge Community 1.6.84 from
+The runtime bundles MIT-licensed dsh-purge Community 1.7.20 from
 kingcharleslzy-ai/dsh-purge, with a fixed release URL and npm integrity. Its prompt
 injection, presets, web panel, status and rollback tools are included. Switch Go
 to the official Web UI to use the Purge panel; plugin discovery lists the package.
@@ -33,7 +33,7 @@ tree and preserve existing Purge settings.
 
 The endpoint is `https://www.codebuddy.cn/v2`. Keys use Go's credential service
 and Android secure storage. The visible OpenAI protocol describes configuration;
-generation uses unmodified official Agent SDK 0.3.291 / CLI 2.176.0. DSH executes
+generation uses unmodified official Agent SDK 0.3.309 / CLI 2.188.1. DSH executes
 tools. Regular chats use the SDK persona with concise host-tool instructions.
 The serialized history explicitly continues the current user request, including
 when DSH appends runtime context or a skill catalog after it.
@@ -43,16 +43,20 @@ preset's persona and the active Purge injection sections. Explicit tasks such
 as title generation keep their own prompt. The selected preset controls tools
 and skills. The provider decides which requests it will answer.
 
-Each directory fetch creates a fresh SDK metadata session and calls
-`getAvailableModelsRaw()` without sending a generation prompt. There is no fixed
-table or completed-result cache standing in for a refresh. Names, declared thinking levels, image
-capability, context and output limits pass through discovery, persistence and the
-actual model consumer. The selected context budget also reaches the official CLI.
-On the official CodeBuddy route, a saved 300,000-token DeepSeek V4.1 Flash
-window resolves to 1,000,000 for both DSH and the CLI at runtime.
-No selected effort means the service default. Unknown vision does not enable
-images. Missing token limits, empty results or errors fail the refresh and keep
-the saved directory. Discovery does not prove paid generation access to every model.
+Each refresh reads the official authenticated `/v3/config` configuration with the
+bundled CLI version, rather than the default CLI agent's smaller model subset.
+It sends no generation request, reuses no local catalog cache, and hardcodes no
+model IDs. New models and their credits multipliers arrive through the same
+refresh without an APK change. Names, reasoning levels, vision, context and output
+limits pass through discovery and persistence to the actual model consumer.
+Provider lists and chat model cards show the official credits multiplier; zero
+is labeled free for now, and undisclosed pricing is left unknown. Image/video
+generators are excluded from the chat catalog. Errors and unknown chat token
+limits preserve the saved directory. The context budget reaches the official CLI;
+the legacy 300,000-token Flash entry resolves to 1,000,000 on this route. Unselected
+reasoning uses the service default; unknown vision does not enable images.
+Catalogs and promotions belong to the current account and region. Listing a model
+does not grant CLI access, and a promotion in another region does not apply here.
 
 CodeBuddy context-limit errors use DSH's automatic compaction and retry path.
 The compactor sends a checkpoint task and history using a compatible prompt.
@@ -87,6 +91,9 @@ runs regression tests. A real SDK against a local synthetic provider covers DSH
 write/read, history, images, cancellation, resend and compaction transport, without
 paid requests. Flutter tests cover capability persistence and failed-refresh retention.
 
-Development checks fetched 15 current models and completed one DeepSeek V4.1 Flash
-`OK` reply with the default Purge prompt. These are not evidence for every model,
-Android device or all 86 host patches. Phone installation remains for the owner to try.
+On 2026-12-02, the local account returned 37 catalog entries, including 33 chat
+models. Kimi 3.1 Pro metadata and credits arrived successfully. A short DeepSeek
+V4.1 Flash arithmetic request succeeded; Kimi 3.1 Pro through the same official
+CLI returned `400 model not allowed`. This account's mainland catalog reported
+×0.11 for DeepSeek, so it does not establish eligibility for an international
+promotion. The UI follows the current account's actual catalog.

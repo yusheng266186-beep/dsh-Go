@@ -42,12 +42,17 @@ String providerSummary(CustomProvider provider, ProviderHealth health) {
 String modelSummary(BuildContext context, ProviderModelSpec model, {ModelDefaults defaults = const ModelDefaults()}) {
   final l10n = context.l10n;
   return [
+    if (model.creditMultiplier case final multiplier?) creditMultiplierLabel(context, multiplier),
     if (model.label != model.id) model.id,
     if (model.contextWindow case final c?) l10n.engineProviderContext(formatTokens(c)),
     if (model.acceptsImages(routeDefault: defaults.input)) l10n.engineModelVision,
     if (model.thinks) l10n.engineModelThinking,
   ].join(' · ');
 }
+
+String creditMultiplierLabel(BuildContext context, double multiplier) => multiplier == 0
+    ? context.l10n.engineProviderLimitedFree
+    : context.l10n.engineProviderCreditMultiplier(multiplier.toString());
 
 /// Round monogram tile: the first letter of a name on a neutral disc. The
 /// one leading graphic of every channel row (32) and detail page (56): no

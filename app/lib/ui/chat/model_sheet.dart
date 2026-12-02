@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/models_state.dart';
+import '../../state/providers_state.dart';
 import '../../state/settings_state.dart';
 import '../common/app_sheet.dart';
 import '../common/empty_view.dart';
@@ -25,6 +26,7 @@ import '../common/read_list_status.dart';
 import '../common/ui_trace.dart';
 import '../onboarding/api_key_page.dart';
 import '../providers/provider_form_page.dart';
+import '../providers/provider_widgets.dart';
 import '../providers/providers_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
@@ -151,6 +153,8 @@ class ModelChip extends ConsumerWidget {
     void open() => showModelSheet(context, current: effective, onSelected: onSelected);
     return GlassSurface(
       tier: GlassTier.chrome,
+      // Built by the screen, not by the header, so it asks for the header's glass itself.
+      style: DshThemeStyle.of(context).headerGlass(theme.colorScheme),
       stadium: true,
       grouped: grouped,
       onTap: open,
@@ -875,7 +879,7 @@ class _ModelGrid extends StatelessWidget {
 
 /// 一张模型卡:短名(最多两行)+ 一行描述,右上角选择圈。选中时卡面染一层
 /// 很淡的主色、描一圈主色细边、圈里是实心对勾 —— 这一屏唯一的实心主色。
-class _ModelCard extends StatelessWidget {
+class _ModelCard extends ConsumerWidget {
   const _ModelCard({super.key, required this.model, required this.selected, required this.onTap});
 
   final ModelInfo model;
@@ -889,20 +893,26 @@ class _ModelCard extends StatelessWidget {
   static TextStyle? nameStyle(ThemeData theme) => theme.textTheme.titleSmall?.copyWith(height: 1.35);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dsh = DshColors.of(context);
     final dark = theme.brightness == Brightness.dark;
     final description = model.description?.trim();
     final name = shortModelName(model.name);
+    final liveProviders = model.provider.startsWith('custom-') && ref.watch(providerListViewProvider).authoritative
+        ? ref.watch(customProvidersProvider).value
+        : null;
+    final profile = liveProviders?.byId(model.provider);
+    final multiplier = profile?.models.where((entry) => entry.id == model.id).firstOrNull?.creditMultiplier;
+    final credits = multiplier == null ? null : creditMultiplierLabel(context, multiplier);
     final duration = AppMotion.of(context, AppMotion.quick);
     return Semantics(
       button: true,
       enabled: onTap != null,
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      label: description == null || description.isEmpty ? name : context.l10n.viewDescribedValue(name, description),
+      label: [name, if (credits != null) credits, if (description != null && description.isNotEmpty) description].join(' · '),
       onTap: onTap,
       excludeSemantics: true,
       child: Pressable(
@@ -944,6 +954,22 @@ class _ModelCard extends StatelessWidget {
                     _CheckMark(selected: selected),
                   ],
                 ),
+                if (credits != null) ...[
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        child: Text(credits, style: theme.textTheme.labelSmall?.copyWith(color: colors.onPrimaryContainer)),
+                      ),
+                    ),
+                  ),
+                ],
                 if (description != null && description.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(

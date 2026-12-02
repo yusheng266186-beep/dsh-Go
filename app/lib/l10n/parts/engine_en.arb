@@ -1,4 +1,11 @@
 {
+  "engineProviderLimitedFree": "Free for now",
+  "engineProviderCreditMultiplier": "Credits ×{value}",
+  "@engineProviderCreditMultiplier": {
+    "placeholders": {
+      "value": {"type": "String"}
+    }
+  },
   "engineNewChatDefaultsLast": "New chat defaults (last choice)",
   "engineNewChatDefaultsFixed": "New chat defaults (fixed)",
   "engineNewChatUseLast": "Last choice",
@@ -278,6 +285,11 @@
   "engineProvidersSigningIn": "Signing in…",
   "engineProvidersSignInOrKey": "Sign in or enter an API key",
   "engineProvidersOfficial": "Official",
+  "engineProvidersChatGptOfficial": "Official ChatGPT subscription",
+  "engineSubscriptionReconnectAccount": "Sign in to previous account",
+  "engineSubscriptionUseAnotherAccount": "Use another account",
+  "engineSubscriptionPlanNotEnabled": "This grant does not allow ChatGPT subscription models.",
+  "engineSubscriptionRevocationUnconfirmed": "Signed out on this phone, but OpenAI revocation could not be confirmed.",
   "engineProvidersSubscription": "Subscriptions",
   "engineProvidersCustom": "Custom",
   "engineProvidersCompatibleHint": "OpenAI- and Anthropic-compatible services",

@@ -12,11 +12,16 @@
 //   ━━━━━━━━━●──────────────────────────────       │ only while the custom one is in use
 //   提亮 (light) / 压暗 (dark)              20%     │
 //   ━━━━━━●─────────────────────────────────       │
-//   更换图片                                 ›     ┘
+//   自动保证文字清晰                          ◉     │
+//   播放动图 / 播放视频 (an animation or a clip) ◉   │
+//   视频声音 (a clip with sound)              0%     │
+//   ━●──────────────────────────────────────       │
+//   更换图片 / 更换图片或视频                  ›     ┘
 //   预览                                     ›
 //
 // The custom phone shows the real bake (small), redone as a slider moves; the backdrop behind
-// the app is baked again once the slider is let go.
+// the app is baked again once the slider is let go. An animated picture's phone stays on its
+// first frame.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -26,6 +31,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../performance/performance_state.dart';
 import '../../../state/wallpaper_state.dart';
 import '../../../wallpaper/custom_wallpaper.dart';
 import '../../../wallpaper/wallpaper_look.dart';
@@ -56,6 +62,9 @@ class _WallpaperSectionState extends ConsumerState<WallpaperSection> {
   /// The wallpaper as a slider being dragged has it; null when nothing is being dragged.
   CustomWallpaper? _draft;
 
+  /// The volume slider while it is held (the sound isn't in the bake: nothing is redrawn for it).
+  double? _volume;
+
   /// The custom phone's picture: the real bake, small. [_thumbFor] is what it was baked from.
   ui.Image? _thumb;
   (CustomWallpaper, WallpaperFrame)? _thumbFor;
@@ -84,10 +93,16 @@ class _WallpaperSectionState extends ConsumerState<WallpaperSection> {
     unawaited(_bake(key));
   }
 
+  /// [frame] with the performance profile in it, as the backdrop's own bake has it.
+  WallpaperFrame _onDevice(WallpaperFrame frame) =>
+      frame.copyWith(lightweight: ref.read(performanceDefaultsProvider).lightweight);
+
   Future<void> _bake((CustomWallpaper, WallpaperFrame) key) async {
     _baking = true;
     final density = _density(context);
-    final image = await ref.read(wallpaperRendererProvider).bake(key.$1, key.$2, density: density);
+    final image = await ref
+        .read(wallpaperRendererProvider)
+        .bake(key.$1, key.$2, density: density, moving: _onDevice(key.$2).plays(key.$1));
     _baking = false;
     if (!mounted) {
       image?.dispose();
@@ -108,6 +123,8 @@ class _WallpaperSectionState extends ConsumerState<WallpaperSection> {
     if (_busy) return;
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
+    // Read now: the page may be gone when the picker returns.
+    final videos = ref.read(wallpaperImportProvider).videos;
     setState(() => _busy = true);
     LaunchImportProblem? problem;
     try {
@@ -119,9 +136,10 @@ class _WallpaperSectionState extends ConsumerState<WallpaperSection> {
       null => l10n.wallpaperChanged,
       LaunchImportProblem.cancelled => null,
       LaunchImportProblem.unavailable => l10n.wallpaperUnavailable,
-      // overLimit is the launch screen's (next to clips); a photos-only import says tooLarge.
-      LaunchImportProblem.tooLarge || LaunchImportProblem.overLimit => l10n.wallpaperTooLarge,
-      LaunchImportProblem.unsupported => l10n.wallpaperUnsupported,
+      // A picture over 15 MB; a clip over 30 (only where clips are taken).
+      LaunchImportProblem.tooLarge => l10n.wallpaperTooLarge,
+      LaunchImportProblem.overLimit => l10n.wallpaperOverLimit,
+      LaunchImportProblem.unsupported => videos ? l10n.wallpaperUnsupportedMedia : l10n.wallpaperUnsupported,
       LaunchImportProblem.unreadable => l10n.wallpaperUnreadable,
     };
     if (text != null) messenger?.showBriefNotice(text);
@@ -137,6 +155,8 @@ class _WallpaperSectionState extends ConsumerState<WallpaperSection> {
     final brightness = Theme.of(context).brightness;
     final frame = WallpaperBackdrop.frameOf(context);
     if (wallpaper != null) _want(wallpaper, frame);
+    final lightweight = ref.watch(performanceDefaultsProvider.select((p) => p.lightweight));
+    final onDevice = frame.copyWith(lightweight: lightweight);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,9 +201,38 @@ class _WallpaperSectionState extends ConsumerState<WallpaperSection> {
                   unawaited(notifier.setTone(brightness, v));
                 },
               ),
+              SettingsSwitchTile(
+                key: const ValueKey('wallpaper-guard'),
+                title: l10n.wallpaperGuard,
+                // A playing picture gets no veil, only its text colours; unguarded, not those either.
+                subtitle: stored != null && stored.guard && onDevice.plays(stored)
+                    ? l10n.wallpaperGuardMotionHint
+                    : l10n.wallpaperGuardHint,
+                value: stored?.guard ?? true,
+                onChanged: (v) => unawaited(notifier.setGuard(v)),
+              ),
+              if (stored != null && (stored.video || onDevice.playable(stored)))
+                SettingsSwitchTile(
+                  key: const ValueKey('wallpaper-play'),
+                  title: stored.video ? l10n.wallpaperPlayVideo : l10n.wallpaperPlay,
+                  subtitle: stored.video ? l10n.wallpaperPlayVideoHint : l10n.wallpaperPlayHint,
+                  value: stored.play,
+                  onChanged: (v) => unawaited(notifier.setPlay(v)),
+                ),
+              if (stored != null && stored.video && stored.audio)
+                WallpaperSliderRow(
+                  key: const ValueKey('wallpaper-volume'),
+                  title: l10n.wallpaperVolume,
+                  value: _volume ?? stored.volume,
+                  onChanged: (v) => setState(() => _volume = v),
+                  onChangeEnd: (v) {
+                    setState(() => _volume = null);
+                    unawaited(notifier.setVolume(v));
+                  },
+                ),
               SettingsTile(
                 key: const ValueKey('wallpaper-replace'),
-                title: l10n.wallpaperReplace,
+                title: ref.read(wallpaperImportProvider).videos ? l10n.wallpaperReplaceMedia : l10n.wallpaperReplace,
                 onTap: _busy ? null : () => unawaited(_choose()),
               ),
             ],
@@ -408,7 +457,7 @@ class _Screen extends StatelessWidget {
 }
 
 /// No picture yet: a quiet phone with the add mark. A picture: its small bake under the sketch,
-/// the guarded colours on it, as the chat will show it.
+/// the guarded colours on it (when it is guarded), as the chat will show it.
 class _CustomMini extends StatelessWidget {
   const _CustomMini({required this.custom, required this.thumb, required this.broken, required this.busy});
 
@@ -451,7 +500,7 @@ class _CustomMini extends StatelessWidget {
       final theme = Theme.of(context);
       body = _Screen(
         child: Theme(
-          data: WallpaperLook.of(context).guardTheme(theme),
+          data: custom.guard ? WallpaperLook.of(context).guardTheme(theme) : theme,
           child: Stack(
             fit: StackFit.expand,
             children: [

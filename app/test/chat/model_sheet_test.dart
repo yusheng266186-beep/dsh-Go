@@ -5,6 +5,8 @@
 
 import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/state/models_state.dart';
+import 'package:dsh_app/state/providers_state.dart';
+import 'package:dsh_app/state/read_list_cache.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/empty_state.dart';
@@ -217,6 +219,51 @@ void main() {
   });
 
   group('behaviour', () {
+    testWidgets('live credit badges update without changing model names or selection', (tester) async {
+      const provider = 'custom-mygw';
+      final catalog = ModelCatalog(
+        defaultSelection: const ModelSelection(provider: provider, model: 'paid'),
+        routableProviders: const [provider],
+        groups: const [ProviderGroup(provider, 'CodeBuddy', [
+          ModelInfo(provider: provider, id: 'paid', name: 'Kimi 3.1 Pro'),
+          ModelInfo(provider: provider, id: 'free', name: 'Free model'),
+        ])],
+        failures: const [],
+      );
+      var price = 0.97;
+      ProvidersSnapshot snapshot() => ProvidersSnapshot(supported: true, providers: [
+        CustomProvider(id: provider, displayName: 'CodeBuddy', models: [
+          ProviderModelSpec(id: 'paid', extra: {'creditMultiplier': price}),
+          const ProviderModelSpec(id: 'free', extra: {'creditMultiplier': 0}),
+        ]),
+      ]);
+      final harness = _harness(catalog);
+      usePhoneView(tester);
+      await tester.pumpWidget(testApp(
+        Builder(builder: (context) => Scaffold(body: TextButton(
+          onPressed: () => showModelSheet(context, current: catalog.defaultSelection, onSelected: (_) {}),
+          child: const Text('打开模型'),
+        ))),
+        overrides: [
+          ...harness.overrides,
+          customProvidersProvider.overrideWith((ref) async => snapshot()),
+          providerListViewProvider.overrideWithValue(const ReadListView(authoritative: true)),
+        ],
+      ));
+      await pumpFrames(tester, 4);
+      await tester.tap(find.text('打开模型'));
+      await pumpFrames(tester, 8);
+      expect(find.text('积分 ×0.97'), findsOneWidget);
+      expect(find.text('限时免费'), findsOneWidget);
+      expect(find.text('Kimi 3.1 Pro'), findsOneWidget);
+      price = 0.11;
+      ProviderScope.containerOf(tester.element(find.byType(Scaffold).first)).invalidate(customProvidersProvider);
+      await pumpFrames(tester, 4);
+      expect(find.text('积分 ×0.11'), findsOneWidget);
+      expect(find.text('积分 ×0.97'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('one channel: a label, no filter; cards and efforts', (tester) async {
       await _openSheet(tester, _harness(testCatalog));
       expect(find.text('选择模型'), findsOneWidget);

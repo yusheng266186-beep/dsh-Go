@@ -176,6 +176,7 @@ void main() {
       expect(formatTokens(1048576), '1M');
       expect(formatTokens(1000000), '1M');
       expect(formatTokens(32000), '32K');
+      expect(formatTokens(128000), '128K', reason: 'also 125 × 1024; the decimal reading wins');
       expect(formatTokens(4097), '4097');
     });
 
@@ -375,6 +376,7 @@ void main() {
           discoverResult: [
             const DiscoveredModel(
               id: 'fresh-model',
+              creditMultiplier: 0.11,
               contextWindow: 1000000,
               maxTokens: 128000,
               inputModalities: ['text', 'image'],
@@ -388,6 +390,7 @@ void main() {
       final written = backend.calls.firstWhere((call) => call.$1 == 'update').$2;
       final model = (written['models'] as List).single as Map;
       expect(model['id'], 'fresh-model');
+      expect(model['creditMultiplier'], 0.11);
       expect(model['reasoningEfforts'], {'low': 'low', 'max': 'max'});
       expect(model['contextWindow'], 1000000);
       expect(model['input'], ['text', 'image']);

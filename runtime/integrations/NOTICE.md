@@ -25,11 +25,14 @@ This branch adds only dsh-purge Community and CodeBuddy connectivity.
   independent automatic compactor through the public settings option.
   Main chats keep a stable CLI conversation ID derived from their DSH session
   identity; auxiliary requests use independent CLI sessions.
-- Official `@tencent-ai/agent-sdk` 0.3.305 is installed without modifying its
+- Official `@tencent-ai/agent-sdk` 0.3.309 is installed without modifying its
   runtime files. DSH executes host tools; the CLI's built-in tools are disabled.
-  Catalog refresh creates a fresh SDK metadata session and calls
-  getAvailableModelsRaw(); it does not send a generation prompt or use a fixed
-  model table. Live thinking levels, images and token limits are mapped into
+  Catalog refresh reads the official authenticated `/v3/config` endpoint with
+  the bundled CLI version, bypassing the default CLI agent's model subset.
+  Each refresh fetches fresh configuration without a generation prompt, local
+  catalog cache, or fixed model table. Dedicated image/video generators are
+  excluded from the chat catalog. Official credits multipliers are displayed
+  separately from monetary token prices. Live thinking levels, images and token limits are mapped into
   the real DSH provider configuration. Missing token limits fail the refresh
   and preserve the saved catalog. Successful metadata discovery does not prove
   that every listed model accepts a paid generation request.
@@ -46,7 +49,7 @@ The compaction patch can use the current model selection for summaries when a
 previous model or provider was removed from configuration. Explicit summarizer
 settings and failures unrelated to model removal retain their existing handling.
 
-The Android personal edition now tracks dsh-Go v1.3.0 (da798027) and DSH
+The Android personal edition now tracks dsh-Go v1.6.1 (f990e069) and DSH
 0.2.2-rc.5. OHOS retains the upstream rc.1 chain; renamed OHOS-only legacy
 patches preserve that chain without applying Android rc.5 changes. The former
 experimental Team roster is retired upstream; rc.5's task-DAG Team module is

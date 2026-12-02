@@ -36,6 +36,10 @@ test('live catalog carries limits, image flags and exact reasoning levels', () =
   assert.throws(() => normalize([{ ...raw, maxInputTokens: undefined }]), /LIMITS_UNKNOWN/);
   assert.throws(() => normalize([{ ...raw, disabled: true }]), /EMPTY/);
   assert.throws(() => normalize([raw, raw]), /INVALID/);
+  assert.equal(normalize([{ ...raw, credits: 'x0.00 credits' }])[0].creditMultiplier, 0);
+  assert.equal(normalize([{ ...raw, credits: 'x1.62' }])[0].creditMultiplier, 1.62);
+  assert.equal(normalize([{ ...raw, credits: 'not-disclosed' }])[0].creditMultiplier, undefined);
+  assert.equal(normalize([raw, { id: 'video', tags: ['text-to-video'] }]).length, 1);
 });
 
 test(
@@ -219,89 +223,96 @@ test(
 );
 
 test(
-  'catalog refresh creates fresh metadata sessions and rejects incomplete data',
+  'catalog refresh reads the full live configuration with capabilities and credits',
   { skip: !prefix && 'prepared runtime required' },
   async () => {
-    const cli = require(resolve(prefix, 'dsh-go-integrations/codebuddy.cjs'));
     const catalog = require(resolve(prefix, 'dsh-go-integrations/catalog.cjs'));
-    const sdk = await cli.prepare(prefix),
-      original = sdk.unstable_v2_createSession;
+    const original = globalThis.fetch;
     const load = (file) => import(pathToFileURL(resolve(prefix, 'node_modules/@deepseek-ai', file)));
     const [{ Context }, { LlmRuntime }, piai, { TYPERT }] = await Promise.all([
-      load('cordis/lib/index.js'),
-      load('dsh-llm/lib/index.js'),
-      load('dsh-llm-pi-ai/lib/index.js'),
-      load('dsh-llm/lib/typert.host.js')
+      load('cordis/lib/index.js'), load('dsh-llm/lib/index.js'),
+      load('dsh-llm-pi-ai/lib/index.js'), load('dsh-llm/lib/typert.host.js')
     ]);
     const ctx = new Context();
     const llm = new LlmRuntime(ctx);
-    const home = mkdtempSync(join(tmpdir(), 'dsh-go-catalog-test-')),
-      previous = process.env.DSH_HOME;
-    process.env.DSH_HOME = home;
-    let calls = 0,
-      closed = 0,
-      complete = true;
-    sdk.unstable_v2_createSession = (options) => {
-      assert.deepEqual(options.tools, []);
-      assert.equal(options.persistSession, false);
+    let calls = 0, complete = true;
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url, 'https://copilot.tencent.com/v3/config');
+      assert.equal(options.headers.Authorization, 'Bearer synthetic-catalog-key');
+      assert.equal(options.headers['X-API-Key'], 'synthetic-catalog-key');
+      assert.match(options.headers['User-Agent'], /^CLI\/\S+ CodeBuddy\/\S+$/);
+      assert.equal(options.cache, 'no-store');
+      assert.equal(options.redirect, 'error');
       calls++;
-      return {
-        connect: async () => {},
-        getAvailableModelsRaw: async () => [
-          {
-            id: 'latest-' + calls,
-            maxInputTokens: 1000000,
-            maxOutputTokens: complete ? 128000 : undefined,
-            supportsImages: true,
-            supportsReasoning: true,
-            reasoning: { supportedEfforts: ['low', 'max'] }
-          }
-        ],
-        close: () => {
-          closed++;
-        }
-      };
+      return Response.json({code: 0, data: {
+        agents: [{name: 'cli', models: ['old-cli-subset']}],
+        models: [{
+          id: 'new-server-model-' + calls,
+          maxInputTokens: 1000000,
+          maxOutputTokens: complete ? 32000 : undefined,
+          supportsImages: true, supportsReasoning: true,
+          credits: 'x0.97 credits',
+          reasoning: {supportedEfforts: ['low', 'high', 'max']}
+        }, {id: 'image-generator', tags: ['text-to-image']}]
+      }});
     };
     try {
-      const first = await catalog.discover({ root: prefix, apiKey: 'synthetic-catalog-key' });
-      const next = await catalog.discover({ root: prefix, apiKey: 'synthetic-catalog-key' });
+      const first = await catalog.discover({root: prefix, apiKey: 'synthetic-catalog-key'});
+      const next = await catalog.discover({root: prefix, apiKey: 'synthetic-catalog-key'});
       assert.notEqual(first[0].id, next[0].id);
       assert.equal(calls, 2);
-      assert.equal(closed, 2);
-      await ctx.plugin(piai, { providers: {} });
+      assert.equal(first[0].creditMultiplier, 0.97);
+      await ctx.plugin(piai, {providers: {}});
       const result = await llm.remoteDiscoverModels('llm-pi-ai', {
-        baseURL: 'https://www.codebuddy.cn/v2',
-        api: 'openai-completions',
-        apiKey: 'synthetic-catalog-key'
+        baseURL: 'https://www.codebuddy.cn/v2', api: 'openai-completions', apiKey: 'synthetic-catalog-key'
       });
       for (const method of ['discoverModels', 'discoverModelsWithHeaders']) {
         const schema = TYPERT.invocations.find((entry) => entry.method === method).result.spec.create();
-        assert.deepEqual(schema.parse(result), [
-          {
-            id: 'latest-3',
-            name: 'latest-3',
-            contextWindow: 1000000,
-            maxTokens: 128000,
-            inputModalities: ['text', 'image'],
-            reasoningEfforts: { low: 'low', max: 'max' }
-          }
-        ]);
+        assert.deepEqual(schema.parse(result), [{
+          id: 'new-server-model-3', name: 'new-server-model-3',
+          contextWindow: 1000000, maxTokens: 32000, creditMultiplier: 0.97,
+          inputModalities: ['text', 'image'], reasoningEfforts: {low: 'low', high: 'high', max: 'max'}
+        }]);
       }
       complete = false;
-      await assert.rejects(
-        catalog.discover({ root: prefix, apiKey: 'synthetic-catalog-key' }),
-        /LIMITS_UNKNOWN/
-      );
+      await assert.rejects(catalog.discover({root: prefix, apiKey: 'synthetic-catalog-key'}), /LIMITS_UNKNOWN/);
       assert.equal(first[0].contextWindow, 1000000);
+      globalThis.fetch = async () => new Response(null, {status: 401});
+      await assert.rejects(catalog.discover({root: prefix, apiKey: 'synthetic-catalog-key'}), /INVALID_CREDENTIAL/);
+      globalThis.fetch = async () => {throw Error('synthetic-catalog-key');};
+      await assert.rejects(catalog.discover({root: prefix, apiKey: 'synthetic-catalog-key'}), /^Error: CODEBUDDY_CATALOG_FAILED$/);
+      await assert.rejects(catalog.discover({root: prefix, apiKey: 'synthetic-catalog-key', signal: AbortSignal.abort()}), /ABORTED/);
     } finally {
-      sdk.unstable_v2_createSession = original;
+      globalThis.fetch = original;
       await ctx.fiber.dispose();
-      if (previous === undefined) delete process.env.DSH_HOME;
-      else process.env.DSH_HOME = previous;
-      rmSync(home, { recursive: true, force: true });
     }
   }
 );
+
+test('model not allowed is a model-access error, without a connection retry', {
+  skip: !prefix && 'prepared runtime required'
+}, async () => {
+  const cli = require(resolve(prefix, 'dsh-go-integrations/codebuddy.cjs'));
+  const sdk = await cli.prepare(prefix), original = sdk.query;
+  const home = mkdtempSync(join(tmpdir(), 'dsh-go-model-access-')), previous = process.env.DSH_HOME;
+  process.env.DSH_HOME = home;
+  sdk.query = () => (async function* () {
+    yield {type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['400 model not allowed']};
+  })();
+  try {
+    const output = await Array.fromAsync(cli.stream(
+      {model: 'synthetic-new-model'},
+      {messages: [{role: 'user', content: 'Synthetic'}], tools: []},
+      {root: prefix, apiKey: 'synthetic-key'}
+    ));
+    assert.equal(output.at(-1).reason.failure.code, 'CODEBUDDY_MODEL_ACCESS');
+  } finally {
+    sdk.query = original;
+    if (previous === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previous;
+    rmSync(home, {recursive: true, force: true});
+  }
+});
 
 test('CodeBuddy cache usage stays disjoint for replies and host tools', {
   skip: !prefix && 'prepared runtime required'

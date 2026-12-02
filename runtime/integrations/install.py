@@ -73,12 +73,12 @@ def install(prefix):
     modules = prefix / "node_modules"
     for package, version in (("@deepseek-ai/dsh", "0.2.2-rc.5"),
                              ("dsh-purge-community", "1.7.20"),
-                             ("@tencent-ai/agent-sdk", "0.3.305")):
+                             ("@tencent-ai/agent-sdk", "0.3.309")):
         actual = json.loads((modules / package / "package.json").read_text())["version"]
         if actual != version:
             raise ValueError(f"Unexpected {package} version: {actual}")
     cli = modules / "@tencent-ai/agent-sdk/cli"
-    if json.loads((cli / "package.json").read_text())["version"] != "2.185.0":
+    if json.loads((cli / "package.json").read_text())["version"] != "2.188.1":
         raise ValueError("Unexpected CodeBuddy CLI version")
     # Keep the unmodified headless transport; desktop bundles and bundled
     # external tools are unused because DSH executes all tools itself.
