@@ -191,7 +191,9 @@ termux_deb() {  # $1 = package, $2 = version, $3 = termux arch; echoes path
     [[ -n "$rec" ]] || die "Termux index no longer has $pkg $ver for $arch (bump the pin in build-runtime.sh)"
     file="$(sed -n 's/^Filename: //p' <<<"$rec")"; pin="$(sed -n 's/^SHA256: //p' <<<"$rec")"
   fi
-  fetch "$TERMUX_REPO/$file" "$dest" "$pin"
+  # Rolling Termux origins can prune pinned versions before mirrors do.
+  fetch "$TERMUX_REPO/$file" "$dest" "$pin" \
+    "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/$file"
   printf '%s' "$dest"
 }
 
