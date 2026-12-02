@@ -1,27 +1,9 @@
-# Personal branch: Purge Community and CodeBuddy
+# CodeBuddy in the personal edition
 
 [中文](personal-integrations.zh.md)
 
-This independent branch of ccch1mneyyy/dsh-Go adds these two integrations only.
-It is not an upstream release. Existing source, attribution and artwork terms apply.
-
-## Purge Community
-
-The runtime bundles MIT-licensed dsh-purge Community 1.7.20 from
-kingcharleslzy-ai/dsh-purge, with a fixed release URL and npm integrity. Its prompt
-injection, presets, web panel, status and rollback tools are included. Switch Go
-to the official Web UI to use the Purge panel; plugin discovery lists the package.
-The Android runtime registers Red Team and Unrestricted in the native new-chat
-preset picker. Red Team resolves its tool entry inside the bundled runtime,
-including when the preset already exists in a previous installation.
-Fresh Android profiles can start a Red Team conversation with the built-in
-runtime. Individual skills still report which optional tools they require.
-
-The Android runtime includes Purge patches #40 and #74, which retain injected
-sections with complete presets and prepare injections before the engine builds a
-chat prompt. Both take effect when the local engine starts. Other host patches
-retain their explicit Apply/Revert workflow. Runtime upgrades replace the host
-tree and preserve existing Purge settings.
+This independent edition is based on ccch1mneyyy/dsh-Go. Existing source,
+attribution and artwork terms apply.
 
 ## CodeBuddy
 
@@ -38,10 +20,7 @@ tools. Regular chats use the SDK persona with concise host-tool instructions.
 The serialized history explicitly continues the current user request, including
 when DSH appends runtime context or a skill catalog after it.
 This avoids forwarding the composed DSH system prompt that triggered 11128.
-When Red Team or Unrestricted is selected, the transport also appends that
-preset's persona and the active Purge injection sections. Explicit tasks such
-as title generation keep their own prompt. The selected preset controls tools
-and skills. The provider decides which requests it will answer.
+Explicit tasks such as title generation keep their own prompt.
 
 Each refresh reads the official authenticated `/v3/config` configuration with the
 bundled CLI version, rather than the default CLI agent's smaller model subset.

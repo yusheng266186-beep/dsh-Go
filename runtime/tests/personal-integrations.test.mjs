@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -64,7 +64,7 @@ test(
         cli.stream(
           { model: 'new-model', reasoningEffort: 'max', contextWindow: 512000, sessionId: 'test', purpose: 'session-title' },
           {
-            systemPrompt: 'PURGE-SYNTHETIC-PROBE',
+            systemPrompt: 'TITLE-SYNTHETIC-PROBE',
             messages: [{ role: 'user', content: 'Synthetic' }],
             tools: []
           },
@@ -72,7 +72,7 @@ test(
         )
       );
       assert.equal(out.at(-1).reason.kind, 'stop');
-      assert.equal(sent.options.systemPrompt.append, 'PURGE-SYNTHETIC-PROBE');
+      assert.equal(sent.options.systemPrompt.append, 'TITLE-SYNTHETIC-PROBE');
       assert.equal(sent.options.sessionId, undefined);
       assert.equal(sent.options.env.CODEBUDDY_API_KEY, 'synthetic-key');
       assert.equal(sent.options.env.CODEBUDDY_CUSTOM_HEADERS, undefined);
@@ -96,22 +96,6 @@ test(
       assert.equal(sent.options.sessionId, 'test');
       assert.match(sent.options.systemPrompt.append, /authorized scope/);
       assert.doesNotMatch(sent.options.systemPrompt.append, /UNSUPPORTED-HOST-PERSONA/);
-      const standardPrompt = sent.options.systemPrompt.append;
-      for (const presetPrompt of ['Red Team preset', 'Unrestricted preset']) {
-        const result = await Array.fromAsync(
-          cli.stream(
-            { model: 'new-model', sessionId: 'test', [Symbol.for('dsh-go.purge-prompt')]: presetPrompt },
-            {
-              systemPrompt: 'UNSUPPORTED-HOST-PERSONA',
-              messages: [{ role: 'user', content: 'Synthetic' }],
-              tools: []
-            },
-            { root: prefix, apiKey: 'synthetic-key' }
-          )
-        );
-        assert.equal(result.at(-1).reason.kind, 'stop');
-        assert.equal(sent.options.systemPrompt.append, `${standardPrompt}\n\n${presetPrompt}`);
-      }
     } finally {
       sdk.query = original;
       if (previous === undefined) delete process.env.DSH_HOME;
@@ -188,14 +172,14 @@ test(
           model: 'new-model',
           reasoningEffort: 'max',
           messages: [
-            { role: 'system', content: [{ type: 'text', text: 'PURGE-CONSUMER-PROBE' }] },
+            { role: 'system', content: [{ type: 'text', text: 'SYSTEM-CONSUMER-PROBE' }] },
             { role: 'user', content: [{ type: 'text', text: 'Synthetic' }] }
           ],
           tools: []
         })
       );
       assert.equal(output.at(-1).reason.kind, 'stop');
-      assert(sent.options.systemPrompt.append.includes('PURGE-CONSUMER-PROBE'));
+      assert(sent.options.systemPrompt.append.includes('SYSTEM-CONSUMER-PROBE'));
       assert.equal(JSON.parse(sent.options.extraArgs.settings).contextWindow, 512000);
       assert.equal(sent.options.effort, 'max');
       const flashInfo = await adapter.resolveModel('custom-codebuddy', legacyFlash.id);
@@ -356,84 +340,6 @@ test('CodeBuddy cache usage stays disjoint for replies and host tools', {
     if (previous === undefined) delete process.env.DSH_HOME;
     else process.env.DSH_HOME = previous;
     rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test('complete presets retain Purge injection and capability sections', {
-  skip: !prefix && 'prepared runtime required'
-}, async () => {
-  const load = (name) => import(pathToFileURL(resolve(prefix, 'node_modules/@deepseek-ai', name, 'lib/index.js')));
-  const [{ Context }, { SystemPrompt }] = await Promise.all([load('cordis'), load('dsh-system-prompt')]);
-  const ctx = new Context();
-  try {
-    await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false });
-    ctx.systemPrompt.section({ name: 'test-complete', order: 0, complete: true, text: 'Preset persona' });
-    ctx.on('system-prompt/assemble', async (assembly, context, next) => {
-      const result = await next();
-      return { ...result, sections: [
-        ...result.sections,
-        { name: 'dsh-purge', text: 'Injection' },
-        { name: 'dshpg-capabilities', text: 'Tool capabilities' },
-        { name: 'other-section', text: 'Other host section' }
-      ] };
-    });
-    const result = await ctx.systemPrompt.assemble();
-    assert.deepEqual(result.sections.map(({ name }) => name), ['test-complete', 'dsh-purge', 'dshpg-capabilities']);
-  } finally {
-    await ctx.fiber.dispose();
-  }
-});
-
-test('Purge lets CodeBuddy account and rate-limit errors settle', {
-  skip: !prefix && 'prepared runtime required'
-}, async () => {
-  const { shouldAutoRetry } = await import(pathToFileURL(resolve(prefix, 'node_modules/dsh-purge-community/lib/continue-retry.js')));
-  for (const code of ['CODEBUDDY_CHANNEL_REJECTED', 'CODEBUDDY_MODEL_ACCESS', 'CODEBUDDY_RATE_LIMITED', 'CONTEXT_WINDOW_EXCEEDED'])
-    assert.equal(shouldAutoRetry({ code }), false, code);
-  assert.equal(shouldAutoRetry({ code: 'CODEBUDDY_NETWORK_ERROR' }), true);
-  assert.equal(shouldAutoRetry({ code: 'CODEBUDDY_NETWORK_ERROR' }, AbortSignal.abort()), false);
-});
-
-test('Purge layer and dependency are pinned to the reviewed artifact', () => {
-  const lock = JSON.parse(
-    readFileSync(new URL('../locks/dsh-0.2.2-rc.5/package-lock.json', import.meta.url))
-  );
-  const pkg = lock.packages['node_modules/dsh-purge-community'];
-  assert.equal(pkg.version, '1.7.20');
-  assert(pkg.integrity.startsWith('sha512-'));
-  assert(pkg.resolved.includes('/v1.7.20/'));
-  assert(
-    readFileSync(new URL('../integrations/purge.patch.yml', import.meta.url), 'utf8').includes(
-      'autoApplyOnStart: false'
-    )
-  );
-});
-
-test('bundled Android supports Red Team conversation without claiming scanner setup', {
-  skip: !prefix && 'prepared runtime required'
-}, async () => {
-  const { envAdaptStatus, savePlatformConfig } = await import(
-    pathToFileURL(resolve(prefix, 'node_modules/dsh-purge-community/lib/redteam/platform-config.js'))
-  );
-  const runtime = mkdtempSync(join(tmpdir(), 'dsh-go-redteam-test-'));
-  const root = join(runtime, 'redteam');
-  const previous = process.env.DSH_GO_RUNTIME_ROOT;
-  try {
-    process.env.DSH_GO_RUNTIME_ROOT = runtime;
-    const markerDir = join(runtime, 'etc', 'dsh-app');
-    mkdirSync(markerDir, { recursive: true });
-    writeFileSync(join(markerDir, 'runtime.json'), '{}');
-    const bundled = envAdaptStatus(root);
-    assert.equal(bundled.ready, true);
-    assert.equal(bundled.reason, 'bundled-runtime');
-    assert.equal(bundled.configured, false);
-    assert.equal(bundled.skipped, false);
-    savePlatformConfig({ envAdaptSkip: true }, root);
-    assert.equal(envAdaptStatus(root).reason, 'skipped');
-  } finally {
-    if (previous === undefined) delete process.env.DSH_GO_RUNTIME_ROOT;
-    else process.env.DSH_GO_RUNTIME_ROOT = previous;
-    rmSync(runtime, { recursive: true, force: true });
   }
 });
 

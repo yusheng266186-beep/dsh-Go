@@ -906,13 +906,15 @@ class _ModelCard extends ConsumerWidget {
     final profile = liveProviders?.byId(model.provider);
     final multiplier = profile?.models.where((entry) => entry.id == model.id).firstOrNull?.creditMultiplier;
     final credits = multiplier == null ? null : creditMultiplierLabel(context, multiplier);
+    final l10n = context.l10n;
+    final spokenName = credits == null ? name : l10n.viewDescribedValue(name, credits);
     final duration = AppMotion.of(context, AppMotion.quick);
     return Semantics(
       button: true,
       enabled: onTap != null,
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      label: [name, ?credits, if (description != null && description.isNotEmpty) description].join(' · '),
+      label: description == null || description.isEmpty ? spokenName : l10n.viewDescribedValue(spokenName, description),
       onTap: onTap,
       excludeSemantics: true,
       child: Pressable(

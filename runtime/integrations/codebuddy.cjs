@@ -216,11 +216,9 @@ async function* stream(options, context, { apiKey, root = __dirname, idleTimeout
     const prompt = requestPrompt(context);
     // DSH's compactor replays the host persona, but CodeBuddy can reject it.
     // The checkpoint instructions are already the last message in the history.
-    const purgePrompt = options[Symbol.for('dsh-go.purge-prompt')];
     let systemPrompt = context.systemPrompt;
     if (compacting) systemPrompt = COMPACTION_SYSTEM_PROMPT;
-    else if (options.sessionId && !options.purpose)
-      systemPrompt = [CHAT_SYSTEM_PROMPT, purgePrompt].filter(Boolean).join('\n\n');
+    else if (options.sessionId && !options.purpose) systemPrompt = CHAT_SYSTEM_PROMPT;
     async function* input() {
       yield {
         type: 'user',

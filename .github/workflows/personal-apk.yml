@@ -27,16 +27,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
-      - name: Seed the verified Purge archive
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          archive="$RUNNER_TEMP/dsh-purge-community-1.7.20.tgz"
-          if timeout 45s gh api --header 'Accept: application/octet-stream' \
-            repos/kingcharleslzy-ai/dsh-purge/releases/assets/759613338 > "$archive" 2>/dev/null &&
-            printf '%s  %s\n' 5b3d66e804ea0b1cf6ef01035a292755ab9fea771b8f5338000954075dd6b45a "$archive" | sha256sum --check --status; then
-            npm cache add "$archive" --ignore-scripts
-          fi
       - name: Prepare the isolated test runtime
         run: |
           prefix="$RUNNER_TEMP/dsh"
@@ -139,13 +129,6 @@ jobs:
             done
             return 1
           }
-          purge="$RUNNER_TEMP/dsh-purge-community-1.7.20.tgz"
-          if fetch_asset kingcharleslzy-ai/dsh-purge 759613338 \
-            5b3d66e804ea0b1cf6ef01035a292755ab9fea771b8f5338000954075dd6b45a "$purge"; then
-            npm cache add "$purge" --cache "$PWD/runtime/.cache/npm" --ignore-scripts
-          else
-            echo 'Purge package prefetch unavailable; npm will retry the pinned release URL.'
-          fi
           mkdir -p runtime/.cache/python/20261021
           if ! fetch_asset astral-sh/python-build-standalone 663552379 \
             d91e341c028ad88a0c59fbeaa1ca866f07e8e114e96275c0b5e42728cf64a185 \
@@ -245,6 +228,13 @@ jobs:
         with:
           path: ${{ env.DSH_TEST_FONT_DIR }}
           key: personal-test-fonts-noto-cjk-20230817-repack1-3
+      - name: Match the upstream golden emoji font
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fLSs --connect-timeout 15 --max-time 90 -o NotoColorEmoji.ttf \
+            https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.051/fonts/NotoColorEmoji.ttf
+          printf '%s  %s\n' 72a635cb3d2f3524c51620cdde406b217204e8a6a06c6a096ff8ed4b5fd6e27b NotoColorEmoji.ttf | sha256sum --check --status
+          sudo install -Dm644 NotoColorEmoji.ttf /usr/share/fonts/noto/NotoColorEmoji.ttf
       - name: Prepare independent artwork and app identity
         run: |
           python3 -m venv "$RUNNER_TEMP/personal-art"

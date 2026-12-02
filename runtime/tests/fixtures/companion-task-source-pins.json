@@ -115,7 +115,7 @@
           "@deepseek-ai/dsh-storage-json/lib/index.js": "ab13e5bb0828148c169156160918c42db766d7b354c82cb5acf0bb8eed47cf88",
           "@deepseek-ai/dsh-storage/lib/index.js": "1289574c24ecfa5b134e2750d578c00ae59654de7d00133e117c4cc34095f3a3",
           "@deepseek-ai/dsh-atomic-write/lib/index.js": "000b8994abcbec4e01b2b714fe8c2a37e61670c52e7d3acaf40ec8d39f484dc7",
-          "@deepseek-ai/dsh-agent-loop/lib/index.js": "255840d75c4a69b5f8aa4a9d3f945d11c2fca92bf35bd13d5ca6df0958368c02",
+          "@deepseek-ai/dsh-agent-loop/lib/index.js": "f57ebf45f373fccaf6dd282262e186192376b80baf929011f66c6a9b5a120664",
           "@deepseek-ai/dsh-user-approval/lib/index.js": "948aacea6b7348ad828b2685b7d38157beabd24e370d45d672172410d8c32ac2",
           "@deepseek-ai/dsh-sandbox-policy/lib/index.js": "ec21854319cc1407a141bf5365436224b2847ecf0e7fb15aef65875fe721411b",
           "@deepseek-ai/dsh-sandbox/lib/index.js": "e9b1410a2f610e185f6e3c1843e9a35b95cb37cf54c8fa5ef57c66e4dbb90d42",

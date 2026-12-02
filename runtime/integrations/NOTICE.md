@@ -1,25 +1,12 @@
 # Personal DSH Go integration
 
-This branch adds only dsh-purge Community and CodeBuddy connectivity.
+This branch adds CodeBuddy connectivity.
 
-- dsh-purge Community 1.7.20: kingcharleslzy-ai/dsh-purge, based on
-  YuJunZhiXue/dsh-purge, MIT. The unmodified release archive is pinned by URL
-  and npm integrity. Its SHA-256 is
-  `5b3d66e804ea0b1cf6ef01035a292755ab9fea771b8f5338000954075dd6b45a`.
-  Its package carries its original license, notices, UI and apply/revert tools.
-  The bundled red-team preset resolver locates the pinned tool module by its
-  package path. A fresh bundled Android profile is ready for conversation,
-  with individual skills continuing to check their tool requirements.
-  The pinned DSH runtime ports upstream patches #40 (preserve injections with
-  complete presets) and #74 (prepare injections before prompt assembly).
-  Complete presets also retain Purge's `dshpg-` capability sections. The
-  retry adapter recognizes CodeBuddy channel, model-access and rate-limit
-  failures so those requests settle without immediate Purge retries.
 - `codebuddy.cjs` derives from DSH-Native commit
   `a299db558fbc1acf374a65f63a5bed79a3e35be9`, MIT; see CODEBUDDY-LICENSE.
   Changes: load the npm-pinned SDK from the runtime, keep CLI state under
-  DSH_HOME, disable standby processes, and append concise host-tool instructions
-  and the selected Purge preset sections for chats to the official SDK persona.
+  DSH_HOME, disable standby processes, and append concise host tool instructions for chats
+  to the official SDK persona.
   Explicit non-chat prompts are preserved.
   DSH owns conversation compaction. Disposable CLI sessions disable their
   independent automatic compactor through the public settings option.
@@ -28,7 +15,7 @@ This branch adds only dsh-purge Community and CodeBuddy connectivity.
 - Official `@tencent-ai/agent-sdk` 0.3.309 is installed without modifying its
   runtime files. DSH executes host tools; the CLI's built-in tools are disabled.
   Catalog refresh reads the official authenticated `/v3/config` endpoint with
-  the bundled CLI version, bypassing the default CLI agent's model subset.
+  the bundled CLI version to retrieve the full configuration.
   Each refresh fetches fresh configuration without a generation prompt, local
   catalog cache, or fixed model table. Dedicated image/video generators are
   excluded from the chat catalog. Official credits multipliers are displayed

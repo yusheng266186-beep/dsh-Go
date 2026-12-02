@@ -42,7 +42,7 @@ LOCKS="$HERE/locks"
 PY=(python3 -I "$HERE/lib/rtbuild.py")
 
 # ---- pinned inputs (override via environment; pinned hashes then must be updated too) ----
-RUNTIME_REVISION="${RUNTIME_REVISION:-r18-personal}"  # dsh-Go 1.6.1 + rc.5 + pinned Purge and CodeBuddy SDK
+RUNTIME_REVISION="${RUNTIME_REVISION:-r18-personal}"  # dsh-Go 1.6.1 + rc.5 + CodeBuddy SDK
 DSH_VERSION="${DSH_VERSION:-0.2.2-rc.5}"
 NODE_VERSION="${NODE_VERSION:-24.22.1}"
 # pnpm runs DSH's plugin installs (pluginManager / `dsh plugin`); the version the DSH repo pins.
