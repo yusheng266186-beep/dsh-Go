@@ -235,6 +235,10 @@ jobs:
             https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.051/fonts/NotoColorEmoji.ttf
           printf '%s  %s\n' 72a635cb3d2f3524c51620cdde406b217204e8a6a06c6a096ff8ed4b5fd6e27b NotoColorEmoji.ttf | sha256sum --check --status
           sudo install -Dm644 NotoColorEmoji.ttf /usr/share/fonts/noto/NotoColorEmoji.ttf
+      - name: Check Dart and Flutter against upstream artwork
+        run: |
+          (cd packages/dsh_client && dart pub get && dart analyze && dart test)
+          (cd app && flutter pub get --enforce-lockfile && flutter analyze --no-pub && flutter test --no-pub test/providers/provider_form_test.dart test/providers/providers_logic_test.dart test/chat/model_sheet_test.dart)
       - name: Prepare independent artwork and app identity
         run: |
           python3 -m venv "$RUNNER_TEMP/personal-art"
@@ -244,8 +248,7 @@ jobs:
           python3 app/tool/guide_sync.py --check
       - name: Build release APK for local signing
         run: |
-          (cd packages/dsh_client && dart pub get && dart analyze && dart test)
-          (cd app && flutter pub get --enforce-lockfile && flutter analyze --no-pub && flutter test --no-pub test/providers/provider_form_test.dart test/providers/providers_logic_test.dart test/chat/model_sheet_test.dart)
+          (cd app && flutter pub get --enforce-lockfile)
           printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > app/android/local.properties
           unzip -q "$RUNNER_TEMP/gradle-9.3.1-all.zip" -d "$RUNNER_TEMP/gradle-unit"
           (cd app/android && "$RUNNER_TEMP/gradle-unit/gradle-9.3.1/bin/gradle" :app:testArm64DebugUnitTest -x :app:compileFlutterBuildArm64Debug --console=plain --tests '*EngineUpgradeTest' --tests '*RuntimeInstallerRecoveryTest' --tests '*RuntimeUpgradeIntegrationTest')
