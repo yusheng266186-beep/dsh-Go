@@ -243,7 +243,10 @@ for(const boundary of ['decision append','decision flush'])for(const reason of [
 test(`F SOURCE_APPROVAL independent cancellation before its ${boundary} cannot inherit later ${reason}`,async t=>{
  const f=await fixture(t,{pause:true});f.setForeground(true);const controller=new AbortController();
  let owner=await f.execution.openExecution(f.store.read('task-1'),controller.signal);
- const rejected=assert.rejects(owner.approve('writePage',{requestedMode:'workspace-write',justification:'原新文件'}),/was cancelled/);
+ // rc.5 propagates the scope's abort reason; rc.1 reports the closed cancellation.
+ // The durable decision and retry provenance are independently asserted below.
+ const rejected=assert.rejects(owner.approve('writePage',{requestedMode:'workspace-write',justification:'原新文件'}),
+  error=>error===controller.signal.reason||error.code==='SANDBOX_ESCALATION_CANCELLED');
  while(!f.delivered.length)await tick();const old=f.delivered[0];
  let abortedAtDecision,decisionVisible,enter,release;
  const entered=new Promise(resolve=>{enter=resolve;}),held=new Promise(resolve=>{release=resolve;});
