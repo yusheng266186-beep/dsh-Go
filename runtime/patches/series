@@ -59,6 +59,7 @@ zzzzzzz-mcp-resource-lookup.diff
 zzzzzzz-piai-developer-tools.diff
 zzzzzzz-plugin-list-index.diff
 zzzzzzz-preset-owner-dispose.diff
+missing-default-preset.diff
 zzzzzzz-prompt-tool-order.diff
 zzzzzzz-query-open-retry.diff
 zzzzzzz-reference-drop-size.diff

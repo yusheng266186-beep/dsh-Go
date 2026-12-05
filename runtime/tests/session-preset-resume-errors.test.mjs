@@ -140,6 +140,20 @@ test('a valid cold session still resumes, while a missing session stays not-foun
   const absent = await rename('synthetic-absent');
   assert.equal(absent.ok, false); assert.equal(absent.error.code, 'session/not-found');
 });
+test('a missing saved default permits new sessions through the usual RPC', async () => {
+  const saved = await rpc('settings/update', {
+    ns: 'agent-preset-registry', patch: { selectedDefault: 'unrestricted' },
+  });
+  assert.equal(saved.ok, true);
+  const created = await rpc('session/create', { request: {} });
+  assert.equal(created.ok, true, created.error?.message);
+  assert.equal(created.value.agentPreset, 'standard');
+  const presets = await rpc('agentPresets/list', {});
+  assert.equal(presets.value.presets.find(row => row.isDefault)?.id, 'standard');
+  const settings = await rpc('settings/describe', {});
+  const registry = settings.value.namespaces.find(row => row.ns === 'agent-preset-registry');
+  assert.equal(registry.value.selectedDefault, 'unrestricted');
+});
 for (const [mode, code] of [
   ['generic', 'gateway/internal'], ['unrelated', 'gateway/internal'], ['foreign', 'agent-preset/not-found'],
   ['writer', 'session/writer-held'], ['live', null], ['subagent', 'session/agent-busy'],

@@ -848,6 +848,14 @@
         }
       }
     },
+    "missing-default-preset.diff": {
+      "0.2.2-rc.5": {
+        "node_modules/@deepseek-ai/dsh-agent-preset-registry/lib/index.js": {
+          "after": "7464dc8e2e204c92ff4cad0b1a8d58ed293c5abe3b7b01a723e67824a9c218c8",
+          "before": "41079aff8f543ddab5b3f00b4cac222b87da9fc093400f1a63b45f6e585e9fcd"
+        }
+      }
+    },
     "office-converter-lazy.diff": {
       "0.2.2-rc.1": {
         "node_modules/@deepseek-ai/dsh-office-to-pdf/lib/index.js": {
@@ -4847,6 +4855,7 @@
       "zzzzzzz-piai-developer-tools.diff",
       "zzzzzzz-plugin-list-index.diff",
       "zzzzzzz-preset-owner-dispose.diff",
+      "missing-default-preset.diff",
       "zzzzzzz-prompt-tool-order.diff",
       "zzzzzzz-query-open-retry.diff",
       "zzzzzzz-reference-drop-size.diff",
