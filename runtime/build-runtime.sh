@@ -193,7 +193,7 @@ termux_deb() {  # $1 = package, $2 = version, $3 = termux arch; echoes path
   fi
   # Rolling Termux origins can prune pinned versions before mirrors do.
   fetch "$TERMUX_REPO/$file" "$dest" "$pin" \
-    "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/$file"
+    "https://mirrors.sau.edu.cn/termux/apt/termux-main/$file"
   printf '%s' "$dest"
 }
 
