@@ -176,7 +176,7 @@ def write_art():
 
 
 def prepare():
-    if NAME in (ANDROID / "src/main/AndroidManifest.xml").read_text(encoding="utf-8"):
+    if APP_ID in (ANDROID / "build.gradle.kts").read_text(encoding="utf-8"):
         raise SystemExit("Use a clean disposable checkout")
     for directory in (ANDROID / "src", APP / "lib/dev"):
         for path in directory.rglob("*"):
@@ -184,13 +184,24 @@ def prepare():
                 replace(path, UPSTREAM_ID, APP_ID)
                 replace(path, "DSH Go", NAME)
     replace(ANDROID / "build.gradle.kts", UPSTREAM_ID, APP_ID)
+    replace(ANDROID / "build.gradle.kts", "DSH Go", NAME)
+    # The background connection uses a package-qualified Flutter channel.
+    remote = APP / "lib/remote/remote_background.dart"
+    replace(remote, UPSTREAM_ID, APP_ID)
+    engine = ANDROID / "src/main/kotlin/io/github/ccch1mneyyy/dsh_app/DshFlutterEngine.kt"
+    if not all(f"{APP_ID}/remote_background" in f.read_text() for f in (remote, engine)):
+        raise SystemExit("Remote background channel identity mismatch")
     replace(ANDROID / "proguard-rules.pro", UPSTREAM_ID, APP_ID)
     for path in (APP / "lib/l10n/parts").glob("*.arb"):
         replace(path, "DSH Go", NAME)
-    for language, labels in (("zh", ("紫色机器人", "薄荷机器人")), ("en", ("Violet Bot", "Mint Bot"))):
-        path = APP / f"lib/l10n/parts/bots_{language}.arb"
-        replace(path, '"Deepy 小鲸鱼"' if language == "zh" else '"Deepy"', json.dumps(labels[0], ensure_ascii=False))
-        replace(path, '"鲸娘"' if language == "zh" else '"Whale girl"', json.dumps(labels[1], ensure_ascii=False))
+        if path.stem.startswith(("android_shell_", "localenv_")):
+            replace(path, "dsh-Go", NAME)
+        if path.stem.startswith("bots_"):
+            labels = ("紫色机器人", "薄荷机器人", "珊瑚机器人") if path.stem == "bots_zh" else ("Violet Bot", "Mint Bot", "Coral Bot")
+            data = json.loads(path.read_text(encoding="utf-8"))
+            for key, label in zip(("botsPetDeepy", "botsPetWhaleGirl", "botsPetPinkFish"), labels):
+                data[key] = label
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     guide = ROOT / "docs/guide"
     for path in guide.rglob("*.md"):
         replace(path, "DSH Go", NAME)
@@ -199,11 +210,13 @@ def prepare():
             continue
         replace(path, "Deepy 小鲸鱼", "紫色机器人")
         replace(path, "鲸娘", "薄荷机器人")
+        replace(path, "小粉鱼", "珊瑚机器人")
     for path in guide.rglob("*.md"):
         if "en" not in path.relative_to(guide).parts:
             continue
         replace(path, "Deepy", "Violet Bot")
         replace(path, "Whale girl", "Mint Bot")
+        replace(path, "Pink fish", "Coral Bot")
     about = APP / "lib/ui/settings/about_page.dart"
     replace(about, "            const _AuthorKnockTile(),",
             """            const _AuthorKnockTile(),
