@@ -114,10 +114,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # Post-job cache saves must use the same committed inputs as restore,
+      # without walking the unpacked Linux filesystem and its device symlinks.
+      - id: runtime-tree
+        run: echo "hash=$(git rev-parse HEAD:runtime)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: runtime/out
-          key: personal-arm64-runtime-${{ hashFiles('runtime/**', '!runtime/tests/**', '!runtime/ohos/**', '!runtime/ios/**') }}
+          key: personal-arm64-runtime-${{ steps.runtime-tree.outputs.hash }}
       - name: Seed verified release inputs
         env:
           GH_TOKEN: ${{ github.token }}
