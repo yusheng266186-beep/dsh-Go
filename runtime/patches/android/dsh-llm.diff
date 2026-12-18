@@ -1,0 +1,66 @@
+# Harness Pocket Android integration. See personal-integrations, missing-default-preset and model-switch-compaction tests.
+--- a/node_modules/@deepseek-ai/dsh-llm/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-llm/lib/index.js
+@@ -2299,7 +2299,9 @@
+ 					...model.name === void 0 ? {} : { name: model.name },
+ 					...model.contextWindow === void 0 ? {} : { contextWindow: model.contextWindow },
+ 					...model.maxTokens === void 0 ? {} : { maxTokens: model.maxTokens },
+-					...model.inputModalities === void 0 ? {} : { inputModalities: [...model.inputModalities] }
++					...model.inputModalities === void 0 ? {} : { inputModalities: [...model.inputModalities] },
++					...model.reasoningEfforts === void 0 ? {} : { reasoningEfforts: model.reasoningEfforts },
++				...model.creditMultiplier === void 0 ? {} : { creditMultiplier: model.creditMultiplier }
+ 				});
+ 			}
+ 			return models;
+@@ -2350,6 +2352,11 @@
+ 		* @param model - exact model id named by the same header.
+ 		* @returns the owning adapter's image pricing for the route, when declared.
+ 		*/
++		// Some transports project history differently from the persisted messages.
++		// Let their measured usage take precedence over the structural estimate.
++		requestUsageIsAuthoritative(provider, model) {
++			return this.adapters.get(provider)?.adapter.requestUsageIsAuthoritative?.(provider, model) === true;
++		}
+ 		imageRequestPricing(provider, model) {
+ 			return this.adapters.get(provider)?.adapter.imageRequestPricing(provider, model);
+ 		}
+--- a/node_modules/@deepseek-ai/dsh-llm/lib/typert.host.js
++++ b/node_modules/@deepseek-ai/dsh-llm/lib/typert.host.js
+@@ -23,6 +23,8 @@
+   'contextWindow': z.number().optional().describe('Maximum combined request and response context, when disclosed.'),
+   'maxTokens': z.number().optional().describe('Maximum output tokens, when disclosed.'),
+   'inputModalities': z.array(z.union([z.literal("text"), z.literal("image")])).optional().describe('Accepted input types when disclosed by the catalog or endpoint; absent means unknown.'),
++  'reasoningEfforts': z.union([z.literal(false), z.record(z.string(), z.string().nullable())]).optional(),
++  'creditMultiplier': z.number().finite().nonnegative().optional(),
+ })))
+ let _deepseek_ai_dsh_llm_llm_discoverModelsWithHeaders_parameter_0$schema$value
+ const _deepseek_ai_dsh_llm_llm_discoverModelsWithHeaders_parameter_0$schema = () => (_deepseek_ai_dsh_llm_llm_discoverModelsWithHeaders_parameter_0$schema$value ??= z.string())
+@@ -44,6 +46,8 @@
+   'contextWindow': z.number().optional().describe('Maximum combined request and response context, when disclosed.'),
+   'maxTokens': z.number().optional().describe('Maximum output tokens, when disclosed.'),
+   'inputModalities': z.array(z.union([z.literal("text"), z.literal("image")])).optional().describe('Accepted input types when disclosed by the catalog or endpoint; absent means unknown.'),
++  'reasoningEfforts': z.union([z.literal(false), z.record(z.string(), z.string().nullable())]).optional(),
++  'creditMultiplier': z.number().finite().nonnegative().optional(),
+ })))
+ let _deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema$value
+ const _deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema = () => (_deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema$value ??= z.array(z.object({
+--- a/node_modules/@deepseek-ai/dsh-llm/lib/typert.remote-client.js
++++ b/node_modules/@deepseek-ai/dsh-llm/lib/typert.remote-client.js
+@@ -23,6 +23,8 @@
+   'contextWindow': z.number().optional().describe('Maximum combined request and response context, when disclosed.'),
+   'maxTokens': z.number().optional().describe('Maximum output tokens, when disclosed.'),
+   'inputModalities': z.array(z.union([z.literal("text"), z.literal("image")])).optional().describe('Accepted input types when disclosed by the catalog or endpoint; absent means unknown.'),
++  'reasoningEfforts': z.union([z.literal(false), z.record(z.string(), z.string().nullable())]).optional(),
++  'creditMultiplier': z.number().finite().nonnegative().optional(),
+ })))
+ let _deepseek_ai_dsh_llm_llm_discoverModelsWithHeaders_parameter_0$schema$value
+ const _deepseek_ai_dsh_llm_llm_discoverModelsWithHeaders_parameter_0$schema = () => (_deepseek_ai_dsh_llm_llm_discoverModelsWithHeaders_parameter_0$schema$value ??= z.string())
+@@ -44,6 +46,8 @@
+   'contextWindow': z.number().optional().describe('Maximum combined request and response context, when disclosed.'),
+   'maxTokens': z.number().optional().describe('Maximum output tokens, when disclosed.'),
+   'inputModalities': z.array(z.union([z.literal("text"), z.literal("image")])).optional().describe('Accepted input types when disclosed by the catalog or endpoint; absent means unknown.'),
++  'reasoningEfforts': z.union([z.literal(false), z.record(z.string(), z.string().nullable())]).optional(),
++  'creditMultiplier': z.number().finite().nonnegative().optional(),
+ })))
+ let _deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema$value
+ const _deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema = () => (_deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema$value ??= z.array(z.object({

@@ -6,26 +6,26 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import vm from 'node:vm';
-import { shippedClient } from './support/shipped-client.mjs';
 
 const prefix = process.env.DSH_TEST_PREFIX ?? process.env.DSH_PREFIX;
 if (!prefix) throw Error('请设置 DSH_TEST_PREFIX 或 DSH_PREFIX，指向已补丁的运行时');
 const bundle = join(resolve(prefix), 'node_modules/@deepseek-ai/dsh-client-ui-chat/lib/client.js');
 const source = readFileSync(bundle, 'utf8');
-const program = new vm.Script(shippedClient(source, [
-  'TurnTailNodeView', 'TurnProcessNodeView', 'ChatNodeSeat', 'turnProcessDefinition',
-  'updateProcessState', 'processSpec', 'tailData', 'toAssistantBlocks', 'hasAssistantReplyContent',
-  'useTurnDataValue', 'zh', 'en',
-], ['react', 'react_jsx_runtime', '_deepseek_ai_dsh_client_store', '_deepseek_ai_dsh_client_ui_primitives',
-  'TurnProcessNodeView_module_css_default', 'TurnTailNodeView_module_css_default', 'ChatView_module_css_default',
-  'accessibility_module_css_default', 'MessageIconActions', 'TurnUsagePanel']), { filename: bundle });
+assert.equal(source.split('return module.exports}').length, 2, 'unique factory return');
+// Only expose existing internal bindings after the complete real factory has loaded.
+// No projection or component implementation is copied or replaced.
+const program = new vm.Script(source.replace('return module.exports}', `return {__test:{
+TurnTailNodeView, TurnProcessNodeView, ChatNodeSeat, turnProcessDefinition,
+updateProcessState, processSpec, tailData, toAssistantBlocks, hasAssistantReplyContent,
+useTurnDataValue, zh, en, MessageIconActions, TurnUsagePanel}}}`), { filename: bundle });
 
 function vnode(type, props = {}, key) { return { type, props, key }; }
-function render(value) {
-  if (Array.isArray(value)) return value.map(render);
+function render(value, boundaries) {
+  if (Array.isArray(value)) return value.map(child => render(child, boundaries));
   if (value === null || value === undefined || typeof value !== 'object') return value;
-  if (typeof value.type === 'function') return render(value.type(value.props));
-  return { ...value, props: { ...value.props, children: render(value.props.children) } };
+  if (boundaries.has(value.type)) return { ...value, type: boundaries.get(value.type) };
+  if (typeof value.type === 'function') return render(value.type(value.props), boundaries);
+  return { ...value, props: { ...value.props, children: render(value.props.children, boundaries) } };
 }
 function elements(value, predicate) {
   if (Array.isArray(value)) return value.flatMap(child => elements(child, predicate));
@@ -52,6 +52,8 @@ function fixture(locale = 'zh') {
   };
   const react = {
     memo: component => component,
+    forwardRef: component => component,
+    createContext: value => ({ Provider: 'context-provider', value }),
     createElement: vnode,
     useMemo: callback => callback(),
     useCallback: callback => callback,
@@ -60,28 +62,32 @@ function fixture(locale = 'zh') {
     useEffect: setup => { effects.push(setup); },
     useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
   };
-  const api = program.runInNewContext({
+  let api;
+  const peers = {
     react,
-    react_jsx_runtime: { jsx: vnode, jsxs: vnode, Fragment: 'fragment' },
-    _deepseek_ai_dsh_client_store: {
+    'react-dom': {},
+    'react/jsx-runtime': { jsx: vnode, jsxs: vnode, Fragment: 'fragment' },
+    '@tanstack/react-virtual': {},
+    '@deepseek-ai/dsh-client-store': {
       createSnapshotStore(initial) {
         let value = initial;
         return { getSnapshot: () => value, set: next => { value = next; } };
       },
     },
-    _deepseek_ai_dsh_client_ui_primitives: {
+    '@deepseek-ai/dsh-client-ui-primitives/client': {
       IconChevronDownOutlineRegular: 'chevron-icon', JsonBlock: 'fixture-json',
     },
-    TurnProcessNodeView_module_css_default: {},
-    TurnTailNodeView_module_css_default: {},
-    ChatView_module_css_default: {},
-    accessibility_module_css_default: {},
-    MessageIconActions: 'fixture-message-actions',
-    TurnUsagePanel: 'fixture-usage',
-    fetch: forbidden('fetch'),
-    WebSocket: forbidden('WebSocket'),
-    setTimeout: forbidden('setTimeout'),
-    setInterval: forbidden('setInterval'),
+  };
+  program.runInNewContext({
+    window: { __ModuleLoader__: { load(entry) {
+      assert.equal(entry.id, '@deepseek-ai/dsh-client-ui-chat');
+      api = entry.factory(name => {
+        assert(name in peers, 'unexpected peer ' + name);
+        return peers[name];
+      }).__test;
+    } } },
+    fetch: forbidden('fetch'), WebSocket: forbidden('WebSocket'),
+    setTimeout: forbidden('setTimeout'), setInterval: forbidden('setInterval'),
     queueMicrotask: forbidden('queueMicrotask'),
   });
   const dictionary = api[locale];
@@ -90,7 +96,7 @@ function fixture(locale = 'zh') {
     return dictionary[key].replace(/\{(\w+)\}/g, (_, name) => String(parameters[name]));
   };
   function run(component, props) {
-    const result = render(component(props));
+    const result = render(component(props), new Map([[api.MessageIconActions, 'fixture-message-actions'], [api.TurnUsagePanel, 'fixture-usage']]));
     for (const setup of effects.splice(0)) {
       const cleanup = setup();
       cleanup?.();

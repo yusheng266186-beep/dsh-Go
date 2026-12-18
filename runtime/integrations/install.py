@@ -27,7 +27,7 @@ def keep_cli_file(parts):
 def install(prefix):
     prefix = Path(prefix).resolve()
     modules = prefix / "node_modules"
-    for package, version in (("@deepseek-ai/dsh", "0.2.2-rc.5"),
+    for package, version in (("@deepseek-ai/dsh", "0.3.0-rc.4"),
                              ("@tencent-ai/agent-sdk", "0.3.309")):
         actual = json.loads((modules / package / "package.json").read_text())["version"]
         if actual != version:

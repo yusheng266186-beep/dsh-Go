@@ -1,0 +1,70 @@
+# Harness Pocket Android integration. See personal-integrations, missing-default-preset and model-switch-compaction tests.
+--- a/node_modules/@deepseek-ai/dsh-llm-pi-ai/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-llm-pi-ai/lib/index.js
+@@ -737,7 +737,12 @@
+ 		}
+ 		const baseUrl = request.baseURL ?? base?.baseUrl ?? providerBaseUrl;
+ 		if (baseUrl === void 0) invalid(provider, `model "${entry.id}" needs a baseURL; the installed catalog does not describe this route`);
+-		const contextWindow = entry.contextWindow ?? base?.contextWindow ?? request.defaultContextWindow;
++		const savedContextWindow = entry.contextWindow ?? base?.contextWindow ?? request.defaultContextWindow;
++		// The pinned CLI's legacy Flash default was 300K. Use the 1M tier
++		// for both DSH's compaction budget and the CLI on that official route.
++		const contextWindow = request.baseURL === "https://www.codebuddy.cn/v2" && entry.id === "deepseek-v4.1-flash" && savedContextWindow === 300000
++			? 1000000
++			: savedContextWindow;
+ 		if (!Number.isInteger(contextWindow) || contextWindow <= 0) invalid(provider, `model "${entry.id}" contextWindow must be a positive integer`);
+ 		const maxTokens = entry.maxTokens ?? base?.maxTokens ?? request.defaultMaxTokens;
+ 		if (!Number.isInteger(maxTokens) || maxTokens <= 0) invalid(provider, `model "${entry.id}" maxTokens must be a positive integer`);
+@@ -1070,6 +1075,7 @@
+ const reasoningEfforts = z.dict(z.union([z.string(), z.const(null)]), z.union(THINKING_LEVELS));
+ /** The fields a `models` entry and a `modelOverrides` value share; only the id's home differs. */
+ const modelFields = {
++	creditMultiplier: z.number().min(0),
+ 	name: z.string(),
+ 	contextWindow: z.number().step(1).min(1),
+ 	maxTokens: z.number().step(1).min(1),
+@@ -2514,6 +2520,9 @@
+ 				};
+ 			});
+ 		} };
++	}
++	requestUsageIsAuthoritative(provider) {
++		return this.current().profiles.get(provider)?.baseURL === "https://www.codebuddy.cn/v2";
+ 	}
+ 	imageRequestTarget(provider, model, image) {
+ 		const snapshot = this.current();
+@@ -2697,6 +2706,14 @@
+ 					observeEmptyStop(event, empty, model.api);
+ 				};
+ 				let lastResponse;
++				/* dsh-go-codebuddy-sdk-v1 */
++				if (profile.baseURL === "https://www.codebuddy.cn/v2") {
++					const { default: codebuddy } = await import(new URL("../../../../dsh-go-integrations/codebuddy.cjs", import.meta.url));
++					yield* codebuddy.stream({ ...options, reasoningEffort: reasoning, contextWindow: model.contextWindow }, context, {
++						apiKey, root: resolve(import.meta.dirname, "../../../.."), idleTimeoutMs: streamIdleTimeoutMs
++					});
++					return;
++				}
+ 				const begin = () => snapshot.models.streamSimple(model, context, {
+ 					...profileOptions(profile, reasoning, apiKey),
+ 					onProviderStreamEvent: observe,
+@@ -3148,6 +3165,19 @@
+ *   refuses or fails the request, or the reply is not a model listing.
+ */
+ async function discoverModels(request, storedProfile) {
++	/* dsh-go-codebuddy-catalog-v1 */
++	if (request.baseURL === "https://www.codebuddy.cn/v2") {
++		const stored = storedProfile?.();
++		const apiKey = request.apiKey ?? await stored?.resolveApiKey();
++		const { default: catalog } = await import(new URL("../../../../dsh-go-integrations/catalog.cjs", import.meta.url));
++		try {
++			return await catalog.discover({ apiKey, root: resolve(import.meta.dirname, "../../../.."), signal: request.signal });
++		} catch (error) {
++			if (error.message === "ABORTED") throw new LlmError("CodeBuddy catalog cancelled", "ABORTED");
++			if (error.message === "INVALID_CREDENTIAL") throw new LlmError("CodeBuddy API Key is required", "INVALID_CREDENTIAL");
++			throw new LlmError("CodeBuddy catalog refresh failed; the saved model list is unchanged", "DISCOVERY_FAILED");
++		}
++	}
+ 	if (request.provider !== void 0) {
+ 		const installed = catalogModels(request.provider);
+ 		if (installed.size > 0) return [...installed.values()].map((model) => ({

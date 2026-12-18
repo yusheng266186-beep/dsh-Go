@@ -22,6 +22,7 @@ import '../../pets/pet_prefs.dart';
 import '../../pets/pet_signals.dart';
 import '../../pets/pet_state.dart';
 import '../bots/bot_sheets.dart' show confirmDelete;
+import '../common/app_dialog.dart';
 import '../common/pressable.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
@@ -137,7 +138,7 @@ class _PetPickerState extends ConsumerState<PetPicker> {
     }
   }
 
-  Future<void> _showCodexWarnings(PetPack pack, List<String> warnings) => showDialog<void>(
+  Future<void> _showCodexWarnings(PetPack pack, List<String> warnings) => showAppDialog<void>(
     context: context,
     builder: (dialog) {
       final l10n = dialog.l10n;
@@ -287,7 +288,7 @@ class _Option extends ConsumerWidget {
     final dark = theme.brightness == Brightness.dark;
     final duration = AppMotion.of(context, AppMotion.quick);
     final pack = id == noPetId ? null : ref.watch(petPackProvider(id)).value;
-    final name = AppLocale.isEnglish ? petNames[id] ?? pack?.name ?? id : pack?.name ?? petNames[id] ?? id;
+    final name = AppLocale.isChinese ? pack?.name ?? petNames[id] ?? id : petNames[id] ?? pack?.name ?? id;
     return Semantics(
       selected: selected,
       inMutuallyExclusiveGroup: true,

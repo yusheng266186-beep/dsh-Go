@@ -7,12 +7,12 @@ const prefix = process.env.DSH_TEST_PREFIX ?? process.env.DSH_PREFIX;
 const load = (name) => import(pathToFileURL(resolve(prefix, 'node_modules/@deepseek-ai', name, 'lib/index.js')));
 
 async function fixture(options = {}) {
-  const [{ Context }, { SessionStore }, { SessionProjectionRegistry }, { TokenMeter }, llm,
+  const [{ Context }, { PersistedSessionDataService }, { SessionStore }, { SessionProjectionRegistry }, { TokenMeter }, llm,
     { BasicCompactionEngine }] = await Promise.all([
-    'cordis', 'dsh-session', 'dsh-session-projection', 'dsh-token-meter', 'dsh-llm', 'dsh-compaction-basic'
+    'cordis', 'dsh-session-data-persisted', 'dsh-session-store', 'dsh-session-projection', 'dsh-token-meter', 'dsh-llm', 'dsh-compaction-basic'
   ].map(load));
   const ctx = new Context();
-  for (const plugin of [SessionStore, SessionProjectionRegistry, TokenMeter, llm.LlmRuntime]) await ctx.plugin(plugin);
+  for (const plugin of [PersistedSessionDataService, SessionStore, SessionProjectionRegistry, TokenMeter, llm.LlmRuntime]) await ctx.plugin(plugin).await();
   const calls = [];
   const available = new Set(['hy4std', 'summary-model', ...(options.keepOld ? ['hy4free'] : [])]);
   class Adapter extends llm.LlmAdapter {
@@ -35,7 +35,9 @@ async function fixture(options = {}) {
     headroomTokens: 128, maxTokens: 256, retainTokens: 200,
     ...(options.explicitSummary ? { summarizationProvider: 'custom-codebuddy-cli', summarizationModel: options.explicitSummary } : {})
   });
-  const session = ctx.sessions.create('model-switch-fixture', { meta: { cwd: '/tmp' } });
+  const session = ctx.sessions.prepare(await ctx.sessionData.create('model-switch-fixture', { cwd: '/tmp' }), { mode: 'create' });
+  ctx.effect(() => ctx.sessions.enter(session));
+  ctx.sessions.announce(session);
   const old = { provider: options.deletedProvider ? 'removed-provider' : 'custom-codebuddy-cli', model: 'hy4free' };
   const selected = { provider: 'custom-codebuddy-cli', model: 'hy4std' };
   session.append('request/header', { header: { config: old } });
@@ -46,7 +48,7 @@ async function fixture(options = {}) {
   const agent = { session, options: old, model: { current: () => selected } };
   const before = session.snapshotEvents();
   const signal = options.signal ?? new AbortController().signal;
-  const switchModel = () => ctx.waterfall('agent/request', { agent, signal }, async () => selected);
+  const switchModel = () => ctx.waterfall('agent/pre-step', { agent, signal, modelSelection: selected }, async () => selected);
   return { ctx, session, old, selected, calls, before, switchModel };
 }
 

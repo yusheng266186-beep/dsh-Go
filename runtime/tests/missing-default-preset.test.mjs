@@ -1,3 +1,5 @@
+// Upgrades can remove the saved preset. Only implicit selection falls back to the host
+// default. Keep the stored preference and explicit lookup errors intact.
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -20,6 +22,7 @@ async function fixture(t, selectedDefault) {
     id, name: pathToFileURL(join(modules, name, 'lib/index.js')).href, config,
   });
   await writeFile(main, JSON.stringify([
+    plugin('data', 'dsh-session-data-persisted'),
     plugin('agents', 'dsh-agent'),
     plugin('projections', 'dsh-session-projection'),
     plugin('presets', 'dsh-agent-preset-registry', { default: 'standard', selectedDefault }),

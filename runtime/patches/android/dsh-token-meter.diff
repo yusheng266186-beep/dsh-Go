@@ -1,0 +1,15 @@
+# Harness Pocket Android integration. See personal-integrations, missing-default-preset and model-switch-compaction tests.
+--- a/node_modules/@deepseek-ai/dsh-token-meter/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-token-meter/lib/index.js
+@@ -861,7 +861,10 @@
+ 			const anchorSurfaceTokens = priceSurface(state.anchorNodes, pricing, fileText).surfaceTokens + anchor.assistantTokens;
+ 			const estimatedAnchorTokens = estimateToolsTokens(header) + anchorSurfaceTokens;
+ 			const usage = anchor.usage;
+-			baseline = usage !== null && usageTokens(usage) >= estimatedAnchorTokens ? {
++			// CodeBuddy omits historical reasoning from its serialized request.
++			// Its measured usage must not be replaced by that larger history estimate.
++			const authoritative = header !== void 0 && this.ctx.get("llm")?.requestUsageIsAuthoritative?.(header.config.provider, header.config.model) === true;
++			baseline = usage !== null && (authoritative || usageTokens(usage) >= estimatedAnchorTokens) ? {
+ 				kind: "usage",
+ 				tokens: usageTokens(usage),
+ 				usage

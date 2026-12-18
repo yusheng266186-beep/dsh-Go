@@ -1,3 +1,4 @@
+// Exercise the real Agent scope, native registry, filesystem tool and LocalFileSystem.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm, symlink } from 'node:fs/promises';
@@ -14,6 +15,13 @@ const { SystemPrompt } = await load('dsh-system-prompt');
 const { ToolRuntime } = await load('dsh-tools');
 const fsTools = await load('dsh-tool-fs');
 const { Deque } = await load('dsh-deque');
+const { default: LlmRuntime, LlmAdapter } = await load('dsh-llm');
+const runtime = await Promise.all(['dsh-session-store', 'dsh-session-data-persisted', 'dsh-session-projection', 'dsh-tool-registry-native', 'dsh-agent', 'dsh-agent-loop', 'dsh-working-directory'].map(load));
+class LocalAdapter extends LlmAdapter {
+  resolveModel(provider, model) { return Promise.resolve({ provider, id: model, name: model }); }
+  async *stream() { throw Error('No model request is part of this filesystem proof'); }
+}
+
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'workspace-observations-'));
@@ -30,13 +38,20 @@ async function fixture(t) {
     await rm(root, { recursive: true, force: true });
   });
   await ctx.plugin(LocalFileSystem, { cwd: root });
+  await ctx.plugin(LlmRuntime, {});
+  for (const plugin of runtime.slice(0, 3)) await ctx.plugin(plugin.default ?? plugin, {});
   await ctx.plugin(SystemPrompt, {});
   await ctx.plugin(ToolRuntime, {});
+  for (const plugin of runtime.slice(3, 6)) await ctx.plugin(plugin.default ?? plugin, {});
+  await ctx.plugin(runtime[6].default ?? runtime[6], { defaultDirectory: root });
+  ctx.llm.registerAdapter(['fs-fixture'], new LocalAdapter());
   // Exercise the public local service API; no remote session lookup is needed.
   const files = new WorkspaceFiles(ctx, WorkspaceFiles.Config({}));
   fsTools.apply(ctx, fsTools.Config({ write: false, edit: false, readImage: false }));
-  const exec = { signal: new AbortController().signal };
-  const read = path => ctx.tools.get('read').execute({ file_path: path }, exec);
+  const handle = await ctx.agents.create({ sessionId: 'fs-observations', agentOptions: { provider: 'fs-fixture', model: 'none' } });
+  t.after(() => handle.dispose());
+  const exec = { agent: handle.agent, signal: new AbortController().signal };
+  const read = path => ctx.tools.get('read', handle.agent).execute({ file_path: path }, exec);
   const follow = async (path = 'watched.txt') => {
     const control = new AbortController();
     const iterator = files.changes({ workspaceRoot: root }, path, control.signal);
@@ -61,15 +76,15 @@ for (const count of [200, 2000]) {
   test(`slow target consumer does not queue ${count} real unrelated read observations`, async t => {
     const f = await fixture(t), stream = await f.follow(), queued = observe(t);
     for (let i = 0; i < count; i++) assert.equal((await f.read('other.txt')).lines[0].text, 'other');
-    const unrelated = queued.filter(path => path === join(f.root, 'other.txt')).length;
+    const unrelated = queued.length;
     await f.read('watched.txt');
     const change = await stream.iterator.next();
     assert.equal(change.done, false);
     assert.equal(change.value.kind, 'change');
     assert.equal(change.value.change.absolutePath, join(f.root, 'watched.txt'));
     assert.equal(change.value.change.version, (await f.ctx.fs.stat(await f.ctx.fs.resolve('watched.txt'), new AbortController().signal)).version);
-    t.diagnostic(JSON.stringify({ reads: count, unrelatedQueued: unrelated, targetQueued: queued.filter(path => path === join(f.root, 'watched.txt')).length }));
-    assert(queued.includes(join(f.root, 'watched.txt')));
+    t.diagnostic(JSON.stringify({ reads: count, unrelatedQueued: unrelated, targetQueued: queued.length - unrelated }));
+    assert.equal(queued.length - unrelated, 1);
     assert.equal(unrelated, 0);
   });
 }

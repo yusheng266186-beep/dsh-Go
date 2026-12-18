@@ -381,22 +381,24 @@ test('CodeBuddy compaction uses measured input when omitted reasoning makes hist
   skip: !prefix && 'prepared runtime required'
 }, async () => {
   const load = (name) => import(pathToFileURL(resolve(prefix, 'node_modules/@deepseek-ai', name, 'lib/index.js')));
-  const [{ Context }, { SessionStore }, { SessionProjectionRegistry }, { TokenMeter }, llm, piai,
+  const [{ Context }, { PersistedSessionDataService }, { SessionStore }, { SessionProjectionRegistry }, { TokenMeter }, llm, piai,
     { BasicCompactionEngine }] = await Promise.all([
-    'cordis', 'dsh-session', 'dsh-session-projection', 'dsh-token-meter', 'dsh-llm',
+    'cordis', 'dsh-session-data-persisted', 'dsh-session-store', 'dsh-session-projection', 'dsh-token-meter', 'dsh-llm',
     'dsh-llm-pi-ai', 'dsh-compaction-basic'
   ].map(load));
   const ctx = new Context();
   try {
-    for (const plugin of [SessionStore, SessionProjectionRegistry, TokenMeter, llm.LlmRuntime, BasicCompactionEngine])
-      await ctx.plugin(plugin);
+    for (const plugin of [PersistedSessionDataService, SessionStore, SessionProjectionRegistry, TokenMeter, llm.LlmRuntime, BasicCompactionEngine])
+      await ctx.plugin(plugin).await();
     const model = { id: 'hy4std', contextWindow: 960000, maxTokens: 64000, input: ['text'] };
     await ctx.plugin(piai, { providers: {
       'custom-codebuddy': { api: 'openai-completions', baseURL: 'https://www.codebuddy.cn/v2', models: [model] },
       'custom-other': { api: 'openai-completions', baseURL: 'https://other.example.test/v1', models: [model] }
     } });
     for (const provider of ['custom-codebuddy', 'custom-other']) {
-      const session = ctx.sessions.create(provider, { meta: { cwd: '/tmp' } });
+      const session = ctx.sessions.prepare(await ctx.sessionData.create(provider, { cwd: '/tmp' }), { mode: 'create' });
+      ctx.effect(() => ctx.sessions.enter(session));
+      ctx.sessions.announce(session);
       session.append('request/header', { header: { config: { provider, model: model.id } } });
       session.append('request/context', { contextWindow: model.contextWindow });
       for (let step = 0; step < 16; step++) {

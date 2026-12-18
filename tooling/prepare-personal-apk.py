@@ -150,6 +150,7 @@ def write_sprites(path, width, height, columns, count, color, sleeping=False):
 
 def write_art():
     for pack, label, color in (("deepy-whale", "Violet Bot", "#6753BA"),
+                               ("pink-fish", "Coral Bot", "#C96465"),
                                ("whale-girl", "Mint Bot", "#297A78")):
         path = ASSETS / f"pets/{pack}/pack.json"
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -166,7 +167,8 @@ def write_art():
         write_sprites(path.with_name(level["image"]), data["frameWidth"], data["frameHeight"],
                       data["columns"], level["frames"], "#6753BA")
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    robot(160, 160, "#6753BA", 0).save(ASSETS / "star/star_whale.webp", lossless=True)
+    for sticker in (ASSETS / "star").glob("*.webp"):
+        robot(160, 160, "#6753BA", 0).save(sticker, lossless=True)
     for path in (RES / "drawable-nodpi").glob("companion_widget_*.png"):
         with Image.open(path) as original:
             width, height = original.size
@@ -203,8 +205,8 @@ def prepare():
         replace(path, "Deepy", "Violet Bot")
         replace(path, "Whale girl", "Mint Bot")
     about = APP / "lib/ui/settings/about_page.dart"
-    replace(about, "            const SettingsTile(title: AppInfo.author),",
-            """            const SettingsTile(title: AppInfo.author),
+    replace(about, "            const _AuthorKnockTile(),",
+            """            const _AuthorKnockTile(),
             _authorLink(
               context,
               ref,
@@ -218,8 +220,9 @@ def prepare():
     replace(APP / "lib/update/update_config.dart", "const updateRepo = 'ccch1mneyyy/dsh-go';",
             f"const updateRepo = '{REPO}';")
     # Official public/beta origins are not consulted by the fork.
-    replace(APP / "lib/update/update_config.dart", "const updateDownloadOrigin = 'https://dl.dshtui.com';",
+    replace(APP / "lib/update/update_config.dart", "const updateDownloadOrigin = 'https://dl.chimneys.ai';",
             "const updateDownloadOrigin = '';")
+    replace(APP / "lib/update/update_config.dart", "github.com/$updateRepo/releases/latest');", "github.com/$updateRepo/releases');")
     write_brand()
     write_android_icons()
     write_art()

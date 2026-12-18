@@ -9,7 +9,9 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { runtimeSourceHash, runtimeErrorGlobals } from './runtime-source-pins.mjs';
+import { legacyLlmSourcePins } from './companion-legacy-llm-pins.mjs';
+import { legacyDeepseekSourcePins } from './companion-legacy-deepseek-pins.mjs';
+import { legacyPiAiSourcePins } from './companion-legacy-piai-pins.mjs';
 
 function between(source, start, end) {
   const from = source.indexOf(start); assert(from >= 0, start);
@@ -28,9 +30,10 @@ export async function loadAuxiliarySource(root, fetch) {
   ]);
   for (const [name, value] of [['dsh-llm', llm], ['dsh-llm-deepseek', deepseek]]) {
     assert.equal(createHash('sha256').update(value).digest('hex'),
-      runtimeSourceHash(`node_modules/@deepseek-ai/${name}/lib/index.js`, {through: name === 'dsh-llm' ? 'companion-screen-piai-image.diff' : 'companion-screen-image.diff'}));
+      name === 'dsh-llm' ? legacyLlmSourcePins['index.auxiliary.js']
+        : legacyDeepseekSourcePins['index.auxiliary.js']);
   }
-  const globals = { ...await runtimeErrorGlobals(), ...values, ...timeouts, ...sse, fetch, createHash,
+  const globals = { ...values, ...timeouts, ...sse, fetch, createHash,
     createRequire: () => createRequire(pathToFileURL(join(root, 'dsh-llm/lib/index.js'))),
     TypertRemoteService: class { constructor(ctx) { this.ctx = ctx; } },
     Remote() {}, __esDecorate() {}, __runInitializers() {},
@@ -69,21 +72,20 @@ async function evaluate(source, globals) {
 
 export async function piAiSourceFixture(root, engine, options = {}) {
   const upstream = join(root, 'pi-ai');
-  const [source, pins, manifest, completions, anthropic] = await Promise.all([
+  const [source, manifest, completions, anthropic] = await Promise.all([
     readFile(join(root, 'dsh-llm-pi-ai/index.auxiliary.js'), 'utf8'),
-    readFile(new URL('../../patches/pins.json', import.meta.url), 'utf8').then(JSON.parse),
     readFile(join(upstream, 'package.json'), 'utf8').then(JSON.parse),
     readFile(join(upstream, 'dist/api/openai-completions.js'), 'utf8'),
     readFile(join(upstream, 'dist/api/anthropic-messages.js'), 'utf8'),
   ]);
   assert.equal(createHash('sha256').update(source).digest('hex'),
-    runtimeSourceHash('node_modules/@deepseek-ai/dsh-llm-pi-ai/lib/index.js', {through: 'companion-screen-piai-image.diff'}));
+    legacyPiAiSourcePins['index.auxiliary.js']);
   assert.equal(manifest.name, '@earendil-works/pi-ai'); assert.equal(manifest.version, '1.5.0');
-  for (const [name, value, patch] of [
-    ['openai-completions', completions, 'piai-dashscope-system-role.diff'],
-    ['anthropic-messages', anthropic, 'piai-anthropic-opus55-thinking.diff'],
+  for (const [name, value] of [
+    ['openai-completions', completions],
+    ['anthropic-messages', anthropic],
   ]) assert.equal(createHash('sha256').update(value).digest('hex'),
-    pins.patches[patch]['0.2.2-rc.1'][`node_modules/@earendil-works/pi-ai/dist/api/${name}.js`].after);
+    legacyPiAiSourcePins[`${name}.js`]);
   // The owner supplies this complete pinned package and its normal dependencies.
   // Import the real Models/catalog/protocol chain, never a synthetic streamSimple.
   const [timeouts, catalog, completionApi, responseApi, anthropicApi, overflow] = await Promise.all([

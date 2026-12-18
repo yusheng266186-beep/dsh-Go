@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/appearance_state.dart';
 import '../../../state/artifacts.dart' show filesChannelProvider;
@@ -70,7 +71,7 @@ class _ThemePacksSectionState extends ConsumerState<ThemePacksSection> {
 
   Future<void> _importZip() async {
     if (_busy) return;
-    final english = AppLocale.isEnglish;
+    final english = AppLocale.usesEnglishFallback;
     File? zip;
     setState(() => _busy = true);
     try {
@@ -107,7 +108,7 @@ class _ThemePacksSectionState extends ConsumerState<ThemePacksSection> {
 
   Future<void> _exportZip(ThemePack pack) async {
     if (_busy) return;
-    final english = AppLocale.isEnglish;
+    final english = AppLocale.usesEnglishFallback;
     setState(() => _busy = true);
     Directory? tempDir;
     try {
@@ -138,7 +139,7 @@ class _ThemePacksSectionState extends ConsumerState<ThemePacksSection> {
   }
 
   Future<void> _removePack(ThemePack pack) async {
-    final english = AppLocale.isEnglish;
+    final english = AppLocale.usesEnglishFallback;
     final activeId = ref.read(appearanceProvider).themePackId;
     await ref.read(themeLibraryProvider).remove(pack.id);
     ref.invalidate(userThemesProvider);
@@ -167,13 +168,13 @@ class _ThemePacksSectionState extends ConsumerState<ThemePacksSection> {
     if (!mounted) return;
     showBriefNotice(
       context,
-      AppLocale.isEnglish ? 'Saved and applied "${saved.displayName('en')}".' : '已保存并启用「${saved.displayName('zh')}」。',
+      AppLocale.usesEnglishFallback ? 'Saved and applied "${saved.displayName('en')}".' : '已保存并启用「${saved.displayName('zh')}」。',
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final english = AppLocale.isEnglish;
+    final english = AppLocale.usesEnglishFallback;
     final lang = english ? 'en' : 'zh';
     final activeId = ref.watch(appearanceProvider.select((s) => s.themePackId));
     final userThemes = ref.watch(userThemesProvider).value ?? const <ThemePack>[];
@@ -283,13 +284,39 @@ class _ThemePackRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final brightness = Theme.of(context).brightness;
+    final dark = brightness == Brightness.dark;
     final accent = AppAccent.fromThemePack(pack);
-    final seed = accent.seedFor(Theme.of(context).brightness);
-    final bgOverride = dark ? pack.palette.dark.backdropTop : pack.palette.light.backdropTop;
-    final bgDot = bgOverride != null
-        ? Color(bgOverride)
-        : (dark ? NeutralTones.forAccent(accent).night : NeutralTones.forAccent(accent).mist);
+    final seed = accent.seedFor(brightness);
+    final neutrals = NeutralTones.forAccent(accent);
+    final tokens = dark ? pack.palette.dark : pack.palette.light;
+    final top = tokens.backdropTop != null ? Color(tokens.backdropTop!) : (dark ? neutrals.nightTop : neutrals.mistTop);
+    final bottom = tokens.backdropBottom != null
+        ? Color(tokens.backdropBottom!)
+        : (dark ? neutrals.nightBottom : neutrals.mistBottom);
+    final bubble = tokens.userBubble != null ? Color(tokens.userBubble!) : (dark ? accent.bubbleDark : accent.bubble);
+    final bgGradient = switch (pack.surfaces.backdropGradient) {
+      ThemeBackdropGradient.vertical => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [top, bottom],
+      ),
+      ThemeBackdropGradient.diagonal => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [top, bottom],
+      ),
+      ThemeBackdropGradient.horizontal => LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [top, bottom],
+      ),
+      ThemeBackdropGradient.radial => RadialGradient(
+        center: const Alignment(0, -0.3),
+        radius: 1.1,
+        colors: [top, bottom],
+      ),
+    };
     final subtitle = pack.description.isNotEmpty
         ? pack.description
         : [
@@ -297,23 +324,61 @@ class _ThemePackRow extends StatelessWidget {
             if (pack.typography.readingFont != 'system') pack.typography.readingFont,
             ...pack.tags,
           ].join(' · ');
-    final english = languageCode == 'en';
+    final english = !languageCode.startsWith('zh');
 
     return ListPageRow(
       leading: SizedBox(
-        width: 24,
-        height: 24,
+        width: 30,
+        height: 30,
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: bgDot,
-            shape: BoxShape.circle,
-            border: Border.all(color: seed, width: 2.5),
+          decoration: ShapeDecoration(
+            gradient: bgGradient,
+            shape: SquircleBorder(
+              borderRadius: const BorderRadius.all(Radius.circular(9)),
+              side: BorderSide(
+                color: selected ? seed : seed.withValues(alpha: dark ? 0.55 : 0.4),
+                width: selected ? 1.8 : 1.0,
+              ),
+            ),
           ),
-          child: Center(
-            child: Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: seed, shape: BoxShape.circle),
+          child: Padding(
+            padding: const EdgeInsets.all(4.5),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Container(
+                    width: 13,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: bubble,
+                      borderRadius: const BorderRadius.all(Radius.circular(3)),
+                      border: Border.all(color: seed.withValues(alpha: 0.3), width: 0.5),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(color: seed, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Container(
+                        height: 3.5,
+                        decoration: BoxDecoration(
+                          color: (dark ? Colors.white : Colors.black).withValues(alpha: 0.22),
+                          borderRadius: const BorderRadius.all(Radius.circular(2)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
@@ -331,10 +396,13 @@ class _ThemePackRow extends StatelessWidget {
           PopupMenuButton<_PackMenuAction>(
             icon: Icon(AppIcons.more, size: 18, color: scheme.onSurfaceVariant),
             tooltip: english ? 'More actions' : '更多操作',
-            onSelected: (action) => switch (action) {
-              _PackMenuAction.customize => onCustomize(),
-              _PackMenuAction.exportZip => onExport(),
-              _PackMenuAction.delete => onDelete?.call(),
+            onSelected: (action) {
+              Feel.tick();
+              return switch (action) {
+                _PackMenuAction.customize => onCustomize(),
+                _PackMenuAction.exportZip => onExport(),
+                _PackMenuAction.delete => onDelete?.call(),
+              };
             },
             itemBuilder: (_) => [
               PopupMenuItem(value: _PackMenuAction.customize, child: Text(english ? 'Edit / Remix' : '以此为模板编辑')),

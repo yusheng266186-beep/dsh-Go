@@ -21,14 +21,16 @@ before(async () => {
   root = await mkdtemp(join(tmpdir(), 'preset-resume-errors-'));
   const profileRoot = join(root, 'profile'), workspace = join(root, 'workspace'), sessions = join(root, 'sessions');
   await mkdir(profileRoot); await mkdir(workspace);
-  const { Context } = await load('cordis'), { SessionStore } = await load('dsh-session');
+  const { Context } = await load('cordis'), { Session } = await load('dsh-session-store');
+  const { default: SessionData } = await load('dsh-session-data-persisted');
   const Jsonl = await load('dsh-session-persistence-jsonl'), { createUserMessage } = await load('dsh-llm');
   const ctx = new Context();
   try {
-    await ctx.plugin(SessionStore);
-    await ctx.plugin(Jsonl, { root: sessions, compression: 'none' });
+    await ctx.plugin(SessionData).await();
+    await ctx.plugin(Jsonl, { root: sessions, compression: 'none' }).await();
     for (const [id, preset] of [['missing', 'synthetic-removed'], ['invalid', 'synthetic-invalid'], ['valid', undefined]]) {
-      const session = ctx.sessions.create(`synthetic-${id}`, { meta: { cwd: workspace } });
+      const data = await ctx.sessionData.create(`synthetic-${id}`, { cwd: workspace });
+      const session = Session.fromData(data, { mode: 'create' });
       if (preset) session.append('agent-preset/selected', { agentPreset: preset });
       session.append('turn/start', { turn: 1 });
       session.append('user/message', createUserMessage({
@@ -36,9 +38,8 @@ before(async () => {
         source: { kind: 'user', rpcId: `synthetic-${id}` },
       }), { surfaceOp: 'append' });
       session.append('turn/end', { turn: 1, reason: { kind: 'completed' } });
-      const writer = await ctx.sessionPersistence.create(session.header);
-      try { await writer.append(session.snapshotEvents()); await writer.flush(); }
-      finally { await writer.close(); }
+      try { await data.flush(); }
+      finally { await data.close(); }
     }
   } finally { await ctx.fiber.dispose(); }
   model = createServer((_req, res) => {
@@ -140,28 +141,14 @@ test('a valid cold session still resumes, while a missing session stays not-foun
   const absent = await rename('synthetic-absent');
   assert.equal(absent.ok, false); assert.equal(absent.error.code, 'session/not-found');
 });
-test('a missing saved default permits new sessions through the usual RPC', async () => {
-  const saved = await rpc('settings/update', {
-    ns: 'agent-preset-registry', patch: { selectedDefault: 'unrestricted' },
-  });
-  assert.equal(saved.ok, true);
-  const created = await rpc('session/create', { request: {} });
-  assert.equal(created.ok, true, created.error?.message);
-  assert.equal(created.value.agentPreset, 'standard');
-  const presets = await rpc('agentPresets/list', {});
-  assert.equal(presets.value.presets.find(row => row.isDefault)?.id, 'standard');
-  const settings = await rpc('settings/describe', {});
-  const registry = settings.value.namespaces.find(row => row.ns === 'agent-preset-registry');
-  assert.equal(registry.value.selectedDefault, 'unrestricted');
-});
 for (const [mode, code] of [
   ['generic', 'gateway/internal'], ['unrelated', 'gateway/internal'], ['foreign', 'agent-preset/not-found'],
   ['writer', 'session/writer-held'], ['live', null], ['subagent', 'session/agent-busy'],
 ]) {
   test(`controlled ${mode} outcome keeps its error or ownership precedence`, async () => {
     const response = await fetch(base + '/synthetic-preset-resume-controls?mode=' + mode,
-      { headers: { cookie }, signal: AbortSignal.timeout(10000) });
-    assert.equal(response.status, 200);
+      { headers: { cookie, origin: base }, signal: AbortSignal.timeout(10000) });
+    assert.equal(response.status, 200, response.status===200 ? undefined : await response.text());
     const result = await response.json();
     assert.equal(result.code, code); assert.equal(result.calls, 1);
     if (mode === 'foreign') {

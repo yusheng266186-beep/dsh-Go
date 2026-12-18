@@ -13,7 +13,7 @@ const load = (name) =>
   import(pathToFileURL(path.join(runtime, 'node_modules/@deepseek-ai', name, 'lib/index.js')));
 const { Context } = await load('cordis'),
   { SystemPrompt } = await load('dsh-system-prompt'),
-  { ToolRuntime } = await load('dsh-tools');
+  { ToolRuntime, projectToolSchema } = await load('dsh-tools');
 const { LocalFileSystem } = await load('dsh-fs-local'),
   suite = await load('dsh-tool-fs');
 const require = createRequire(import.meta.url),
@@ -26,8 +26,8 @@ process.env.DSH_HOME = directory;
 const ctx = new Context();
 new SystemPrompt(ctx, {});
 const tools = new ToolRuntime(ctx);
-const { NativeToolExecutor } = await load('dsh-tool-executor-native');
-tools.setExecutor(new NativeToolExecutor(ctx));
+const { NativeToolRegistry } = await load('dsh-tool-registry-native');
+tools.setRoot(new NativeToolRegistry());
 new LocalFileSystem(ctx, { cwd: directory, diffBasisMaxBytes: 65536 });
 suite.apply(ctx, suite.Config({ readImage: false }));
 const target = path.join(directory, 'conversation.txt'),
@@ -115,7 +115,7 @@ const context = {
     role: index % 2 ? 'assistant' : 'user',
     content: [{ type: 'text', text: 'VISIBLE-HISTORY-' + index }]
   })),
-  tools: tools.schemas().filter((tool) => ['write', 'read'].includes(tool.name))
+  tools: tools.getAll().map(tool => projectToolSchema(tool, false)).filter((tool) => ['write', 'read'].includes(tool.name))
 };
 async function consume(options = {}, input = context) {
   const chunks = [];

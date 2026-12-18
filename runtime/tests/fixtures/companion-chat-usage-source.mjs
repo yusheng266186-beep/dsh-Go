@@ -3,7 +3,6 @@
 // Cordis installation and a non-automatic recall marker filesystem boundary
 // are explicit seams. This is not a complete AgentLoop/Session engine boot.
 import assert from 'node:assert/strict';
-import { runtimeSourceHash, runtimeErrorGlobals } from './runtime-source-pins.mjs';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -13,6 +12,8 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { createCompanionPromptContext } from '../../bridge/dsh-go-bridge/lib/companion/prompt-context.js';
 import { auxiliarySse, piAiSourceFixture } from './companion-auxiliary-source.mjs';
+import { legacyLlmSourcePins } from './companion-legacy-llm-pins.mjs';
+import { legacyDeepseekSourcePins } from './companion-legacy-deepseek-pins.mjs';
 
 export { auxiliarySse, piAiSourceFixture };
 const between = (source, start, end) => {
@@ -35,15 +36,14 @@ export async function loadChatSource(root, fetch, lookupWindow = false) {
   // The lookup-window copy is the file at the end of the Android chain (later
   // patches, such as the screen-image ones, keep changing it); the chat-usage
   // copy is the file right after its own patch.
-  const chainEnd = (file) => runtimeSourceHash(file);
   for (const [name, value] of [['dsh-llm', llm], ['dsh-llm-deepseek', deepseek]]) {
-    const file = `node_modules/@deepseek-ai/${name}/lib/index.js`;
     assert.equal(createHash('sha256').update(value).digest('hex'),
-      lookupWindow ? chainEnd(file) : runtimeSourceHash(file, {through: 'companion-chat-usage-receipts.diff'}));
+      name === 'dsh-llm' ? legacyLlmSourcePins[sourceFile]
+        : legacyDeepseekSourcePins[sourceFile]);
   }
   // The original lock package provenance is recorded in A03-upstream-provenance.
-  assert.equal(createHash('sha256').update(agent).digest('hex'), runtimeSourceHash('node_modules/@deepseek-ai/dsh-agent/lib/index.js'));
-  const globals = { ...await runtimeErrorGlobals(), ...values, ...timeouts, ...sse, fetch, randomUUID, AsyncLocalStorage, isPromise,
+  assert.equal(createHash('sha256').update(agent).digest('hex'), '8673b5cfadfbb6e6ce0bcb341d0ea2877adc2986eab1c2b6c8baf32726534c92');
+  const globals = { ...values, ...timeouts, ...sse, fetch, randomUUID, AsyncLocalStorage, isPromise,
     recallHash: createHash, recallJoin: join, recallResolve: resolve, recallHomedir: () => '/synthetic-unused-home',
     recallLstat() { throw Object.assign(new Error('Synthetic session has no automatic recall marker'), { code: 'ENOENT' }); },
     createRequire: () => createRequire(pathToFileURL(join(root, 'dsh-llm/lib/index.js'))),
@@ -57,12 +57,14 @@ export async function loadChatSource(root, fetch, lookupWindow = false) {
   const source = [
     between(llm, '//#region dsh-go companion recall admission', '//#endregion'),
     ...['message', 'error', 'content', 'attribution', 'call-config', 'adapter-failure'].map(name => region(llm, name)),
+    between(llm, 'const DEFAULT_MAX_RETRIES =', 'const backoffSchema ='),
+    between(llm, 'const NORMAL_POLICY_KEYS =', '//#endregion'),
     between(llm, 'var LlmError = class', '/**\n* Accept one supplied credential'),
     between(llm, 'let LlmRuntime = (() =>', '/** Copy a directory entry'),
     ...['image-tokens', 'request-pricing', 'model-info', 'messages-api', 'request-files', 'request-extensions', 'images', 'replay',
       'serialize', 'transport', 'sse', 'translate', 'adapter'].map(name => region(deepseek, name)),
     region(agent, 'archive-admission'), region(agent, 'index'),
-    'export { LlmRuntime, DeepSeekAdapter, LlmError, AgentRegistry, dshGoRecall, markAgentLoopRequest, createUserMessage, attributionHeaders, contentHasImage, projectOffloadedImages, isQuotaExceededError, isContextWindowExceededError, CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, QUOTA_EXCEEDED_CODE };',
+    'export { LlmRuntime, DeepSeekAdapter, LlmError, AgentRegistry, dshGoRecall, markAgentLoopRequest, createUserMessage, resolveRetryPolicy, attributionHeaders, contentHasImage, projectOffloadedImages, isQuotaExceededError, isContextWindowExceededError, CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, QUOTA_EXCEEDED_CODE };',
   ].join('\n');
   const slot = `companion-chat-source-${randomUUID()}`;
   globalThis[Symbol.for(slot)] = globals;

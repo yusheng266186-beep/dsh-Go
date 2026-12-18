@@ -26,15 +26,15 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.22.1
+          node-version: 24.22.3
       - name: Prepare the isolated test runtime
         run: |
           prefix="$RUNNER_TEMP/dsh"
           mkdir "$prefix"
-          cp runtime/locks/dsh-0.2.2-rc.5/package*.json "$prefix/"
+          cp runtime/locks/dsh-0.3.0-rc.4/package*.json "$prefix/"
           npm ci --prefix "$prefix" --ignore-scripts --no-audit --no-fund
           cp "$prefix/node_modules/@deepseek-ai/dsh-fs-local/lib/index.js" "$prefix/fs-local-original.js"
-          python3 -I runtime/lib/rtbuild.py patch-dsh --prefix "$prefix" --dsh-version 0.2.2-rc.5 --target android
+          python3 -I runtime/lib/rtbuild.py patch-dsh --prefix "$prefix" --dsh-version 0.3.0-rc.4 --target android
           python3 -I runtime/integrations/install.py "$prefix"
           pnpm="$RUNNER_TEMP/pnpm"
           mkdir "$pnpm"
@@ -50,10 +50,16 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Install bridge dependencies
         run: npm ci --prefix runtime/bridge/dsh-go-bridge --ignore-scripts --no-audit --no-fund
+      - name: Install the locked browser test dependencies
+        run: npm ci --prefix runtime/tests/fixtures/client-ui --ignore-scripts --no-audit --no-fund
       - name: Prepare version-pinned task source checks
         run: |
           harness="$RUNNER_TEMP/companion-task-source"
-          python3 -I runtime/tests/fixtures/prepare-companion-task-source.py --node-modules "$DSH_PREFIX/node_modules" --target android --out "$harness"
+          python3 -I runtime/tests/fixtures/prepare-companion-task-source.py --prefix "$DSH_PREFIX" --bridge-prefix runtime/bridge/dsh-go-bridge --out "$harness"
+          python3 -I runtime/tests/fixtures/prepare-companion-task-storage-runtime.py --prefix "$DSH_PREFIX" --out "$RUNNER_TEMP/companion-task-storage"
+          echo "COMPANION_TASK_STORAGE_HARNESS=$RUNNER_TEMP/companion-task-storage" >> "$GITHUB_ENV"
+          echo "DSH_COMPANION_TASK_IO_ROOT=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          ln -sfn "$DSH_PREFIX/node_modules" runtime/bridge/node_modules
           echo "COMPANION_TASK_HARNESS=$harness" >> "$GITHUB_ENV"
       - name: Runtime regressions and actual SDK transport
         run: |
@@ -99,8 +105,7 @@ jobs:
           PYVERIFY
 
   runtime:
-    needs: checks
-    if: github.repository == 'yusheng266186-beep/dsh-Go'
+    if: github.repository == 'yusheng266186-beep/dsh-Go' && inputs.reuse_runtime_run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -110,7 +115,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: runtime/out
-          key: personal-arm64-runtime-${{ hashFiles('runtime/build-runtime.sh', 'runtime/lib/**', 'runtime/locks/**', 'runtime/patches/**', 'runtime/bridge/**', 'runtime/boot/**', 'runtime/direct/**', 'runtime/integrations/**') }}
+          key: personal-arm64-runtime-${{ hashFiles('runtime/**', '!runtime/tests/**', '!runtime/ohos/**', '!runtime/ios/**') }}
       - name: Seed verified release inputs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -149,15 +154,15 @@ jobs:
           if-no-files-found: error
 
   apk:
-    needs: [runtime, reuse]
-    if: always() && !cancelled() && (needs.runtime.result == 'success' || needs.reuse.result == 'success')
+    needs: [checks, runtime, reuse]
+    if: always() && !cancelled() && ((needs.checks.result == 'success' && needs.runtime.result == 'success') || needs.reuse.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       DSH_MAVEN_MIRRORS: '0'
       DSH_BETA_TOKEN_FILE: ''
       PUB_HOSTED_URL: https://pub.dev
-      PERSONAL_APK_VERSION: 1.6.1-personal.3
+      PERSONAL_APK_VERSION: 2.1.0-personal.1
       DSH_TEST_FONT_DIR: /tmp/dsh-personal-test-fonts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -262,7 +267,8 @@ jobs:
           with zipfile.ZipFile(sys.argv[1]) as apk:
               files = apk.namelist()
               assert {name.split('/')[1] for name in files if name.startswith('lib/')} == {'arm64-v8a'}
-              assert 'assets/runtime/manifest.json' in files
+              import json
+              assert json.loads(apk.read('assets/runtime/manifest.json'))['dshVersion'] == '0.3.0-rc.4'
               assert 'assets/runtime/rootfs-arm64-v8a.tar.xz' in files
               assert 'assets/flutter_assets/assets/licenses/webrtc-150.7871.04.md' in files
           PY

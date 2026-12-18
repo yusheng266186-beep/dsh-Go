@@ -1,0 +1,13 @@
+# Harness Pocket Android integration. See personal-integrations, missing-default-preset and model-switch-compaction tests.
+--- a/node_modules/@deepseek-ai/dsh-agent-preset-registry/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-agent-preset-registry/lib/index.js
+@@ -526,7 +526,8 @@
+ 		}
+ 		/** Default preset for a subsequently created session; undefined when the deployment configures none. */
+ 		get defaultId() {
+-			return this.config.selectedDefault.get() ?? this.config.default;
++			const selected = this.config.selectedDefault.get();
++			return this.definitions.has(selected) ? selected : this.config.default;
+ 		}
+ 		/** The requested preset, or the default for a caller that names none. */
+ 		requested(id) {
