@@ -65,6 +65,8 @@ jobs:
         run: |
           node --test --test-concurrency=4 --test-reporter=tap --test-timeout=120000 runtime/tests/*.test.mjs app/tool/engine_auth/*.test.mjs
           python3 -I runtime/tests/test_patch_dsh.py
+          python3 -I runtime/tests/test_android_recipe.py
+          python3 -I runtime/tests/test_bridge_dependencies.py
           node runtime/tests/codebuddy-roundtrip.mjs "$DSH_PREFIX"
 
   reuse:

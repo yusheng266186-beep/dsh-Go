@@ -19,12 +19,13 @@ class AndroidRecipe(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.runtime = Path(self.temporary.name)
-        for directory in ("lib", "patches/companion", "patches/ohos", "bridge", "boot", "direct", "session-deletion"):
+        for directory in ("lib", "patches/companion", "patches/ohos", "bridge", "boot", "direct", "session-deletion", "integrations"):
             (self.runtime / directory).mkdir(parents=True, exist_ok=True)
         for name in ("lib/rtbuild.py", "lib/android_recipe.py"):
             shutil.copyfile(RUNTIME / name, self.runtime / name)
         (self.runtime / "build-runtime.sh").write_text("build input\n")
         (self.runtime / "session-deletion/core.mjs").write_text("export const version = 1;\n")
+        (self.runtime / "integrations/catalog.cjs").write_text("module.exports = {};\n")
         self.names = ["common.diff", "companion/extension.diff", "ohos/platform.diff"]
         for name in self.names:
             (self.runtime / "patches" / name).write_text("# " + name + "\n")
@@ -67,7 +68,7 @@ class AndroidRecipe(unittest.TestCase):
 
     def test_common_companion_seam_and_helper_changes_rebuild_android(self):
         for name in ("patches/common.diff", "patches/companion/extension.diff",
-                     "session-deletion/core.mjs", "lib/android_recipe.py", "build-runtime.sh"):
+                     "session-deletion/core.mjs", "integrations/catalog.cjs", "lib/android_recipe.py", "build-runtime.sh"):
             with self.subTest(name=name):
                 before = self.inputs()
                 file = self.runtime / name

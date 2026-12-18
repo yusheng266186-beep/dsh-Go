@@ -38,6 +38,11 @@ for (const direct of [false, true]) test(`native PTY preserves argv and cwd with
     }
   });
   if (direct) {
+    // rc.4 probes systemd-run via the parent PATH. The Android guest has no
+    // user systemd. Keep the runner's host launcher out of this guest fixture.
+    const parentPath = process.env.PATH;
+    t.after(() => { process.env.PATH = parentPath; });
+    process.env.PATH = bin;
     const paths = createPaths(rootfs);
     const commands = createCommands({ rootfs, bin, node: process.execPath, hostShell: '/bin/sh' }, paths);
     globalThis[key] = { ...paths, ...commands };
